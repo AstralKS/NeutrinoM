@@ -185,9 +185,7 @@ class DeepReviewOrchestrator:
             trend_context=trend_ctx,
         )
 
-        total_tokens = sum(r.token_count for r in [
-            frontend_result, backend_result, infra_result,
-        ])
+        total_tokens = self._llm.total_tokens_used
 
         return DeepReviewResult(
             total_files=len(file_contents), total_tokens=total_tokens,

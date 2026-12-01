@@ -85,7 +85,12 @@ const ExecutiveView: React.FC<ExecutiveViewProps> = ({ summary, stats }) => {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-700">
-      
+      {!stats && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200">
+          Executive metrics unavailable for this analysis run. Showing the narrative summary below.
+        </div>
+      )}
+
       {/* 1. HERO VERDICT */}
       {stats && verdict && (
         <motion.div 

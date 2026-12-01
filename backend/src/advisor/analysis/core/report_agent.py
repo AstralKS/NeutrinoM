@@ -16,8 +16,13 @@ import logging
 from advisor.database.models import ExecutiveStats
 from advisor.llm.client import OpenRouterClient
 from advisor.llm.parser import parse_llm_json
+from advisor.reports.sanitizer import sanitize_report_text
 
 logger = logging.getLogger(__name__)
+
+_GENERIC_DIAGRAM_SNIPPETS = (
+    "A[Frontend] --> B[API Gateway]",
+)
 
 
 class ReportAgent:
@@ -114,22 +119,56 @@ class ReportAgent:
             ),
         )
 
-        # Parse stats safely
-        stats = None
-        try:
-            stats_dict = stats_result["content"]
-            if isinstance(stats_dict, str):
-                stats_dict = parse_llm_json(stats_dict)
-            stats = ExecutiveStats(**stats_dict)
-        except Exception as e:
-            logger.warning(f"Failed to parse executive stats: {e}")
+        # Parse stats safely, retrying once with higher max_tokens & stricter JSON instruction
+        stats = self._parse_stats(stats_result.get("content"))
+        if stats is None:
+            logger.warning("Executive stats JSON parse failed on first attempt; retrying with higher max_tokens")
+            try:
+                retry_result = await self._llm.complete(
+                    prompt=stats_prompt,
+                    system_prompt=(
+                        "Return ONLY a single valid, complete JSON object matching the schema. "
+                        "No markdown fences, no commentary, no trailing text."
+                    ),
+                    temperature=0.0,
+                    max_tokens=8192,
+                    parse_json=True,
+                )
+                stats = self._parse_stats(retry_result.get("content"))
+            except Exception as retry_err:
+                logger.warning(f"Executive stats retry failed ({type(retry_err).__name__}); marking stats unavailable")
+
+        if stats is not None:
+            if stats.architecture_diagram and any(
+                marker in stats.architecture_diagram for marker in _GENERIC_DIAGRAM_SNIPPETS
+            ):
+                stats.architecture_diagram = None
+            for section in stats.sections:
+                section.detailed_markdown = sanitize_report_text(section.detailed_markdown)
+
+        tech_md = sanitize_report_text(tech_result["content"])
+        exec_md = sanitize_report_text(exec_result["content"])
 
         return (
-            tech_result["content"],
-            exec_result["content"],
+            tech_md,
+            exec_md,
             stats,
             tech_result["model"],
         )
+
+    @staticmethod
+    def _parse_stats(raw_content: object) -> ExecutiveStats | None:
+        """Validate ExecutiveStats from LLM output without logging raw content."""
+        try:
+            stats_dict = raw_content
+            if isinstance(stats_dict, str):
+                stats_dict = parse_llm_json(stats_dict)
+            if not isinstance(stats_dict, dict):
+                return None
+            return ExecutiveStats(**stats_dict)
+        except Exception as e:
+            logger.warning(f"Failed to parse executive stats ({type(e).__name__})")
+            return None
 
     async def _fetch_rag_context(self, tags: list[str]) -> str:
         """Query RAG for historical insights on the tech stack.

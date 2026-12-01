@@ -64,6 +64,10 @@ class Settings(BaseSettings):
         default="https://openrouter.ai/api/v1",
         description="OpenRouter API base URL",
     )
+    openrouter_default_model: str | None = Field(
+        default=None,
+        description="Optional override for default OpenRouter model ID",
+    )
 
     # Serper API Configuration (for web search)
     serper_api_key: str | None = Field(

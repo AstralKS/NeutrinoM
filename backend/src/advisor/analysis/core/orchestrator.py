@@ -14,9 +14,16 @@ ARCHITECTURE:
 import asyncio
 import logging
 import time
+from typing import Any
 
+from advisor.analysis.analyzers.architecture import ArchitectureAnalyzer
+from advisor.analysis.analyzers.recommendations import RecommendationEngine
+from advisor.analysis.analyzers.risk_analyzer import RiskAnalyzer
 from advisor.analysis.core.deep_review import DeepReviewOrchestrator
 from advisor.analysis.core.timeline import AnalysisTimeline
+from advisor.analysis.detectors.feature_extractor import FeatureExtractor
+from advisor.analysis.detectors.integration_inventory import IntegrationInventory
+from advisor.analysis.detectors.stack_detector import StackDetector
 from advisor.database.models import (
     AnalysisRecord,
     TechStackInfo,
@@ -82,9 +89,22 @@ class AnalysisOrchestrator:
             raise
         logger.info(f"Fetched {len(file_contents)} files for deep AI review")
 
-        # Phase 2: Extract tech stack
+        # Phase 2: Extract tech stack & run deterministic analyzers
         self._timeline.start_phase("tech_stack_extraction")
-        tech_stack = self._extract_tech_stack(file_contents)
+        file_tree = [
+            {"path": f.path, "type": "blob", "size": f.size}
+            for f in structure.files
+        ]
+        tech_stack = self._extract_tech_stack(file_contents, file_tree)
+        arch_patterns = ArchitectureAnalyzer().analyze(file_tree, file_contents)
+        risks_and_gaps = RiskAnalyzer().analyze(file_tree, file_contents, tech_stack)
+        recommendations = RecommendationEngine().generate(
+            tech_stack, arch_patterns, risks_and_gaps
+        )
+        extracted_features = FeatureExtractor().extract(file_tree, file_contents)
+        detected_integrations = IntegrationInventory().detect(
+            file_tree, file_contents, tech_stack
+        )
         self._timeline.complete_phase("tech_stack_extraction")
 
         # Phase 3: Enrich with trend data (parallel web searches + RAG cache)
@@ -130,19 +150,41 @@ class AnalysisOrchestrator:
             repo_name=repo_name,
             model_used=deep_result.model_used,
             tech_stack=tech_stack,
-            architecture_patterns=[],
-            risks_and_gaps=[],
-            recommendations=[],
-            features=[],
+            architecture_patterns=arch_patterns,
+            risks_and_gaps=risks_and_gaps,
+            recommendations=recommendations,
+            features=[
+                {
+                    "name": f.name,
+                    "description": f.description,
+                    "endpoints": f.endpoints,
+                    "integrations": f.integrations,
+                    "user_journey_stage": f.category,
+                }
+                for f in extracted_features
+            ],
             business_model=None,
-            integrations=[],
+            integrations=[
+                {
+                    "name": i.name,
+                    "category": i.category,
+                    "detected_from": i.detected_from,
+                    "description": i.description,
+                    "cost_tier": i.cost_tier,
+                }
+                for i in detected_integrations
+            ],
             technical_summary=deep_result.aggregated_technical,
             executive_summary=deep_result.aggregated_executive,
             executive_stats=deep_result.executive_stats,
             analysis_duration_ms=duration_ms,
             file_count=structure.total_files,
             files_analyzed=len(file_contents),
-            token_usage={"total": deep_result.total_tokens},
+            token_usage=(
+                {"total": deep_result.total_tokens}
+                if deep_result.total_tokens > 0
+                else {}
+            ),
             timeline=self._timeline.to_dict(),
             trend_data=trend_data_dict,
         )
@@ -179,67 +221,16 @@ class AnalysisOrchestrator:
         logger.info(f"Fetched {len(file_contents)} files for analysis")
         return structure, file_contents
 
-    def _extract_tech_stack(self, file_contents: dict[str, str]) -> TechStackInfo:
-        """Extract basic tech stack from file names and content."""
-        languages: set[str] = set()
-        frameworks: set[str] = set()
-        databases: set[str] = set()
-        tools: set[str] = set()
-
-        all_content = " ".join(file_contents.values()).lower()
-
-        # Detect languages from file extensions
-        for path in file_contents:
-            if path.endswith(".py"):
-                languages.add("Python")
-            elif path.endswith((".ts", ".tsx")):
-                languages.add("TypeScript")
-            elif path.endswith((".js", ".jsx")):
-                languages.add("JavaScript")
-            elif path.endswith(".go"):
-                languages.add("Go")
-            elif path.endswith(".rs"):
-                languages.add("Rust")
-            elif path.endswith(".java"):
-                languages.add("Java")
-
-        # Detect frameworks
-        framework_patterns = {
-            "next": "Next.js", "react": "React", "vue": "Vue",
-            "fastapi": "FastAPI", "django": "Django", "flask": "Flask",
-            "express": "Express", "nestjs": "NestJS", "svelte": "Svelte",
-        }
-        for pattern, name in framework_patterns.items():
-            if pattern in all_content:
-                frameworks.add(name)
-
-        # Detect databases
-        db_patterns = {
-            "postgres": "PostgreSQL", "mongodb": "MongoDB", "redis": "Redis",
-            "supabase": "Supabase", "prisma": "Prisma", "mysql": "MySQL",
-        }
-        for pattern, name in db_patterns.items():
-            if pattern in all_content:
-                databases.add(name)
-
-        # Detect tools
-        tool_patterns = {
-            "docker": "Docker", "kubernetes": "Kubernetes",
-            "github actions": "GitHub Actions", "vercel": "Vercel",
-            "terraform": "Terraform", "aws": "AWS",
-        }
-        for pattern, name in tool_patterns.items():
-            if pattern in all_content:
-                tools.add(name)
-
-        return TechStackInfo(
-            languages=list(languages),
-            frameworks=list(frameworks),
-            databases=list(databases),
-            tools=list(tools),
-            package_managers=[],
-            versions={},
-        )
+    def _extract_tech_stack(
+        self,
+        file_contents: dict[str, str],
+        file_tree: list[dict[str, Any]] | None = None,
+    ) -> TechStackInfo:
+        """Detect tech stack using manifest and config file evidence only."""
+        tree = file_tree if file_tree is not None else [
+            {"path": p, "type": "blob"} for p in file_contents
+        ]
+        return StackDetector().detect(tree, file_contents)
 
     def _get_tech_tags(self, tech_stack: TechStackInfo) -> list[str]:
         """Extract searchable tags from tech stack."""

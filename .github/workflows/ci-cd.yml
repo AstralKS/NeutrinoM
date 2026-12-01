@@ -47,7 +47,7 @@ jobs:
           SUPABASE_JWT_SECRET: "mock-supabase-jwt-secret-for-testing"
           OPENROUTER_API_KEY_1: "sk-or-v1-mock-openrouter-key-for-testing"
         run: |
-          pytest backend/tests/test_parser.py backend/tests/test_recommendations.py backend/tests/test_risks.py backend/tests/test_architecture.py backend/tests/test_demo.py backend/tests/test_rate_limit.py backend/tests/test_history.py -v
+          pytest backend/tests/test_parser.py backend/tests/test_recommendations.py backend/tests/test_risks.py backend/tests/test_architecture.py backend/tests/test_demo.py backend/tests/test_rate_limit.py backend/tests/test_history.py backend/tests/test_output_quality.py -v
 
       # ── Frontend Checks ──
       - name: Set up Node.js 20
