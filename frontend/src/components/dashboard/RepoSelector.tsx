@@ -236,7 +236,9 @@ export function RepoSelector({ onAnalyze, isLoading }: RepoSelectorProps) {
                                 <div className="flex flex-col items-center justify-center py-16 text-zinc-400 text-center">
                                     <Loader2 className="w-12 h-12 animate-spin mb-6 text-indigo-500 mx-auto" />
                                     <p className="text-white font-medium text-xl mb-2">Analyzing Repository...</p>
-                                    <p className="text-sm text-zinc-500">Generating architectural insights. This may take up to 30 seconds.</p>
+                                    <p className="text-sm text-zinc-400">
+                                        This can take several minutes depending on repository size and model load. You can keep this tab open.
+                                    </p>
                                 </div>
                             ) : (
 
