@@ -33,8 +33,21 @@ class ModelInfo(BaseModel):
 # classifier that only returns "User Safety: safe", not a code analysis model.
 AVAILABLE_MODELS: list[ModelInfo] = [
     ModelInfo(
-        id="google/gemini-2.0-flash-lite-preview-02-05",
-        name="Gemini 2.0 Flash Lite",
+        id="openrouter/free",
+        name="OpenRouter Free Router",
+        context_length=128000,
+        capabilities=[
+            ModelCapability.ANALYSIS,
+            ModelCapability.CODING,
+            ModelCapability.REASONING,
+            ModelCapability.SUMMARIZATION,
+        ],
+        is_free=True,
+        priority=0,
+    ),
+    ModelInfo(
+        id="google/gemini-2.0-flash-001",
+        name="Gemini 2.0 Flash",
         context_length=1000000,
         capabilities=[
             ModelCapability.ANALYSIS,
@@ -43,7 +56,7 @@ AVAILABLE_MODELS: list[ModelInfo] = [
             ModelCapability.SUMMARIZATION,
         ],
         is_free=False,
-        priority=0,
+        priority=1,
     ),
     ModelInfo(
         id="openai/gpt-4o-mini",
@@ -56,19 +69,6 @@ AVAILABLE_MODELS: list[ModelInfo] = [
             ModelCapability.SUMMARIZATION,
         ],
         is_free=False,
-        priority=1,
-    ),
-    ModelInfo(
-        id="meta-llama/llama-3.3-70b-instruct:free",
-        name="Llama 3.3 70B (Free)",
-        context_length=131000,
-        capabilities=[
-            ModelCapability.ANALYSIS,
-            ModelCapability.CODING,
-            ModelCapability.REASONING,
-            ModelCapability.SUMMARIZATION,
-        ],
-        is_free=True,
         priority=2,
     ),
 ]

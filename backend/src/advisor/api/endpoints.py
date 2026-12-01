@@ -238,6 +238,16 @@ async def get_analysis(analysis_id: UUID) -> AnalysisRecord:
         ) from e
 
 
+def _is_missing_table_error(exc: Exception) -> bool:
+    """Return True if the Supabase/PostgREST error indicates a missing table."""
+    error_str = str(exc).lower()
+    return (
+        ("relation" in error_str and "does not exist" in error_str)
+        or "pgrst205" in error_str
+        or "could not find the table" in error_str
+    )
+
+
 class AnalysisListResponse(BaseModel):
     """Response for listing analyses."""
 
@@ -264,8 +274,7 @@ async def list_analyses(limit: int = 20) -> AnalysisListResponse:
 
     except Exception as e:
         # Handle missing table gracefully - return empty list
-        error_str = str(e).lower()
-        if "relation" in error_str and "does not exist" in error_str:
+        if _is_missing_table_error(e):
             logger.warning("Database table not found - returning empty list")
             return AnalysisListResponse(analyses=[], count=0)
 
@@ -310,8 +319,7 @@ async def get_user_history(
     except HTTPException:
         raise
     except Exception as e:
-        error_str = str(e).lower()
-        if "relation" in error_str and "does not exist" in error_str:
+        if _is_missing_table_error(e):
             logger.warning("Database table not found - returning empty history")
             return UserHistoryResponse(analyses=[], count=0)
 
