@@ -102,6 +102,7 @@ class DeepReviewOrchestrator:
     ) -> DeepReviewResult:
         """Run deep AI review with smart chunking strategy."""
         logger.info(f"Starting deep review: {len(file_contents)} files")
+        tokens_before = self._llm.total_tokens_used
 
         # Step 0: Optimize tokens
         optimized, stats = self._optimizer.optimize(file_contents)
@@ -185,7 +186,7 @@ class DeepReviewOrchestrator:
             trend_context=trend_ctx,
         )
 
-        total_tokens = self._llm.total_tokens_used
+        total_tokens = max(0, self._llm.total_tokens_used - tokens_before)
 
         return DeepReviewResult(
             total_files=len(file_contents), total_tokens=total_tokens,

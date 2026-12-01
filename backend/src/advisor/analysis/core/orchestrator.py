@@ -31,6 +31,7 @@ from advisor.database.models import (
 from advisor.github.client import GitHubClient
 from advisor.github.parser import RepositoryParser, RepositoryStructure
 from advisor.github.strategic_fetcher import StrategicFetcher
+from advisor.reports.sanitizer import sanitize_analysis_record
 
 logger = logging.getLogger(__name__)
 
@@ -145,48 +146,50 @@ class AnalysisOrchestrator:
                 "tags_searched": self._get_tech_tags(tech_stack),
             }
 
-        return AnalysisRecord(
-            repo_url=repo_url,
-            repo_name=repo_name,
-            model_used=deep_result.model_used,
-            tech_stack=tech_stack,
-            architecture_patterns=arch_patterns,
-            risks_and_gaps=risks_and_gaps,
-            recommendations=recommendations,
-            features=[
-                {
-                    "name": f.name,
-                    "description": f.description,
-                    "endpoints": f.endpoints,
-                    "integrations": f.integrations,
-                    "user_journey_stage": f.category,
-                }
-                for f in extracted_features
-            ],
-            business_model=None,
-            integrations=[
-                {
-                    "name": i.name,
-                    "category": i.category,
-                    "detected_from": i.detected_from,
-                    "description": i.description,
-                    "cost_tier": i.cost_tier,
-                }
-                for i in detected_integrations
-            ],
-            technical_summary=deep_result.aggregated_technical,
-            executive_summary=deep_result.aggregated_executive,
-            executive_stats=deep_result.executive_stats,
-            analysis_duration_ms=duration_ms,
-            file_count=structure.total_files,
-            files_analyzed=len(file_contents),
-            token_usage=(
-                {"total": deep_result.total_tokens}
-                if deep_result.total_tokens > 0
-                else {}
-            ),
-            timeline=self._timeline.to_dict(),
-            trend_data=trend_data_dict,
+        return sanitize_analysis_record(
+            AnalysisRecord(
+                repo_url=repo_url,
+                repo_name=repo_name,
+                model_used=deep_result.model_used,
+                tech_stack=tech_stack,
+                architecture_patterns=arch_patterns,
+                risks_and_gaps=risks_and_gaps,
+                recommendations=recommendations,
+                features=[
+                    {
+                        "name": f.name,
+                        "description": f.description,
+                        "endpoints": f.endpoints,
+                        "integrations": f.integrations,
+                        "user_journey_stage": f.category,
+                    }
+                    for f in extracted_features
+                ],
+                business_model=None,
+                integrations=[
+                    {
+                        "name": i.name,
+                        "category": i.category,
+                        "detected_from": i.detected_from,
+                        "description": i.description,
+                        "cost_tier": i.cost_tier,
+                    }
+                    for i in detected_integrations
+                ],
+                technical_summary=deep_result.aggregated_technical,
+                executive_summary=deep_result.aggregated_executive,
+                executive_stats=deep_result.executive_stats,
+                analysis_duration_ms=duration_ms,
+                file_count=structure.total_files,
+                files_analyzed=len(file_contents),
+                token_usage=(
+                    {"total": deep_result.total_tokens}
+                    if deep_result.total_tokens > 0
+                    else {}
+                ),
+                timeline=self._timeline.to_dict(),
+                trend_data=trend_data_dict,
+            )
         )
 
     async def _fetch_repository(

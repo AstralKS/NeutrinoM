@@ -178,10 +178,13 @@ def test_extract_tech_stack_avoids_nextjs_and_aws_false_positives() -> None:
 async def test_deep_review_reports_actual_llm_token_usage() -> None:
     orchestrator = DeepReviewOrchestrator.__new__(DeepReviewOrchestrator)
     orchestrator._llm = MagicMock()
-    orchestrator._llm.total_tokens_used = 18450
-    orchestrator._llm.complete = AsyncMock(
-        return_value=SimpleNamespace(content="Analysis findings", model="openrouter/free")
-    )
+    orchestrator._llm.total_tokens_used = 0
+
+    async def fake_complete(**kwargs):
+        orchestrator._llm.total_tokens_used += 18450
+        return {"content": "Analysis findings", "model": "openrouter/free"}
+
+    orchestrator._llm.complete = fake_complete
     orchestrator._optimizer = MagicMock()
     orchestrator._optimizer.optimize = MagicMock(
         return_value=(
@@ -199,3 +202,190 @@ async def test_deep_review_reports_actual_llm_token_usage() -> None:
     result = await orchestrator.review("owner/repo", {"server/app.js": "const app = express();"})
 
     assert result.total_tokens == 18450
+
+
+@pytest.mark.asyncio
+async def test_deep_review_per_analysis_token_usage_on_shared_client() -> None:
+    class SharedFakeLLM:
+        def __init__(self) -> None:
+            self.total_tokens_used = 0
+            self._deltas = [1200, 2300]
+
+        async def complete(self, **kwargs):
+            return {"content": "Analysis findings", "model": "openrouter/free"}
+
+    shared_llm = SharedFakeLLM()
+    orchestrator = DeepReviewOrchestrator.__new__(DeepReviewOrchestrator)
+    orchestrator._llm = shared_llm
+    orchestrator._optimizer = MagicMock()
+    orchestrator._optimizer.optimize = MagicMock(
+        return_value=(
+            {"server/app.js": "const app = express();"},
+            SimpleNamespace(original_chars=25, compressed_chars=25, savings_percent=0.0),
+        )
+    )
+    orchestrator._trend_context = ""
+    orchestrator._tech_tags = []
+
+    call_idx = 0
+
+    async def fake_generate_reports(*args, **kwargs):
+        nonlocal call_idx
+        shared_llm.total_tokens_used += shared_llm._deltas[call_idx]
+        call_idx += 1
+        return ("Tech", "Exec", None, "openrouter/free")
+
+    orchestrator._report_agent = MagicMock()
+    orchestrator._report_agent.generate_reports = fake_generate_reports
+
+    r1 = await orchestrator.review("owner/repo1", {"server/app.js": "const app = express();"})
+    r2 = await orchestrator.review("owner/repo2", {"server/app.js": "const app = express();"})
+
+    assert r1.total_tokens == 1200
+    assert r2.total_tokens == 2300
+
+
+def test_sanitize_analysis_record_redacts_all_text_fields() -> None:
+    from advisor.database.models import (
+        AnalysisRecord,
+        DeepSection,
+        Feature,
+        Integration,
+        Recommendation,
+        RiskItem,
+        TechStackInfo,
+    )
+    from advisor.reports.sanitizer import sanitize_analysis_record
+
+    record = AnalysisRecord(
+        repo_url="https://github.com/owner/repo",
+        repo_name="owner/repo",
+        model_used="openrouter/free",
+        tech_stack=TechStackInfo(languages=["Python"]),
+        risks_and_gaps=[
+            RiskItem(
+                category="security",
+                severity="high",
+                title='Hardcoded secret JWT_SECRET = "risk-secret-111"',
+                description='Found api_key = "risk-desc-222"',
+                impact='Exposes token = "risk-impact-333"',
+                recommendation='Remove password = "risk-rec-444"',
+            )
+        ],
+        recommendations=[
+            Recommendation(
+                category="security",
+                priority="high",
+                title='Rotate JWT_SECRET = "rec-title-555"',
+                description='Replace api_key = "rec-desc-666"',
+                effort_estimate="small",
+                business_impact='Stops leak of token = "rec-biz-777"',
+                technical_steps=['Unset password = "rec-step-888"'],
+            )
+        ],
+        features=[
+            Feature(
+                name='Auth with api_key = "feat-name-999"',
+                description='Uses JWT_SECRET = "feat-desc-000"',
+                endpoints=["/login"],
+                integrations=["Auth0"],
+                user_journey_stage="onboarding",
+            )
+        ],
+        integrations=[
+            Integration(
+                name='Stripe token = "int-name-123"',
+                category="payment",
+                detected_from="package.json",
+                description='Configured with api_key = "int-desc-456"',
+                cost_tier="low",
+            )
+        ],
+        technical_summary='Tech summary leaked JWT_SECRET = "tech-secret-789"',
+        executive_summary='Exec summary leaked password = "exec-secret-101"',
+        executive_stats=ExecutiveStats(
+            overall_health_score=70,
+            radar_metrics={"Security": 60},
+            tech_debt_estimate_days=5,
+            risk_level="Medium",
+            sections=[
+                DeepSection(
+                    title="Security",
+                    detailed_markdown='Section leaked api_key = "sec-secret-202"',
+                )
+            ],
+        ),
+    )
+
+    sanitized = sanitize_analysis_record(record)
+    dumped = sanitized.model_dump_json()
+
+    for leaked in (
+        "risk-secret-111",
+        "risk-desc-222",
+        "risk-impact-333",
+        "risk-rec-444",
+        "rec-title-555",
+        "rec-desc-666",
+        "rec-biz-777",
+        "rec-step-888",
+        "feat-name-999",
+        "feat-desc-000",
+        "int-name-123",
+        "int-desc-456",
+        "tech-secret-789",
+        "exec-secret-101",
+        "sec-secret-202",
+    ):
+        assert leaked not in dumped
+
+
+def test_executive_pdf_and_demo_loader_with_executive_stats_none(tmp_path) -> None:
+    from fastapi.testclient import TestClient
+
+    from advisor.api.endpoints import app
+    from advisor.database.models import AnalysisRecord, TechStackInfo
+    from advisor.demo.loader import load_demo_samples
+
+    # 1. Executive PDF export works without executive_stats
+    client = TestClient(app)
+    pdf_resp = client.post(
+        "/report/pdf",
+        json={
+            "report_type": "executive",
+            "repo_url": "https://github.com/owner/repo",
+            "content": "# Executive Summary\n\nAll checks complete.",
+            "model_used": "openrouter/free",
+        },
+    )
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.content.startswith(b"%PDF-")
+
+    # 2. AnalysisRecord & Demo loader accept executive_stats=None
+    record = AnalysisRecord(
+        repo_url="https://github.com/owner/repo",
+        repo_name="owner/repo",
+        model_used="openrouter/free",
+        tech_stack=TechStackInfo(languages=["Python"]),
+        technical_summary="Tech",
+        executive_summary="Exec",
+        executive_stats=None,
+    )
+    assert record.executive_stats is None
+
+    fixture = {
+        "success": True,
+        "slug": "no-stats-sample",
+        "repo_name": "owner/repo",
+        "repo_url": "https://github.com/owner/repo",
+        "description": "Sample with unavailable executive_stats",
+        "primary_stack": ["Python"],
+        "generated_at": "2026-12-01T00:00:00Z",
+        "technical_summary": "Tech",
+        "executive_summary": "Exec",
+        "executive_stats": None,
+    }
+    (tmp_path / "no-stats.json").write_text(json.dumps(fixture), encoding="utf-8")
+    loaded = load_demo_samples(tmp_path)
+    assert "no-stats-sample" in loaded
+    assert loaded["no-stats-sample"].executive_stats is None
