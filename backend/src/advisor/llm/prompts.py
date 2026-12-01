@@ -156,6 +156,11 @@ Create a technical report with this structure (use these exact section headers):
 
 # Technical Deep Dive: {repo_name}
 
+CRITICAL RULES:
+- Never reproduce literal secret values (passwords, JWT secrets, API keys, tokens). Reference only the file path and variable name.
+- Never invent dollar amounts or growth percentages. Report only counts and facts grounded in the findings.
+- Do not echo prompt instructions in the output.
+
 ## 1. Executive Technical Summary
 
 **Bottom line:** [One sentence: architecture maturity and the single most important technical takeaway.]
@@ -403,6 +408,11 @@ OUTPUT STRUCTURE (follow this order; use these exact section headers so the repo
 
 # Technical Deep Dive: {repo_name}
 
+CRITICAL RULES:
+- Never reproduce literal secret values (passwords, JWT secrets, API keys, tokens). Reference only the file path and variable name.
+- Never invent dollar amounts or growth percentages. Report only counts and facts grounded in the findings.
+- Do not echo prompt instructions in the output.
+
 ## 1. Executive Technical Summary
 
 **Bottom line:** [One sentence: architecture maturity (1-10) and the single most important technical takeaway.]
@@ -542,55 +552,43 @@ RULES:
 4. **Risk Level**: "Low", "Medium", "High", "Critical".
    - Critical = Code implies security breach or production crash likely.
 5. **Architecture Diagram**:
-   - Based on the repository structure, generate a Mermaid.js flowchart (graph LR) mapping out the system architecture (Frontend, Backend, Database, External APIs).
-   - Output ONLY the raw Mermaid code string in the `architecture_diagram` JSON field. Do not include markdown backticks (```mermaid) in the JSON value. Ensure all characters are properly escaped for JSON.
-6. **tldr_strip**: A quick-glance object with the most important KPIs for the top banner.
-7. **sections**: An ordered array of report sections. Each section MUST have:
-   - `title`: clear heading (e.g. "Executive Overview", "Business Risk", "Growth Opportunities").
-   - `detailed_markdown`: STRICT INSTRUCTION: Must use a highly scannable, modular mix of short paragraphs (2-3 sentences max) AND bullet points. Avoid massive walls of text. Provide deep analytical insight, but format it cleanly. If listing risks, features, or roadmap items, use bullet points or markdown tables.
-   - `associated_stat` (optional): ONE relevant inline metric for the section. Use `id` to hint at rendering style: "roi", "risk", "health", "debt", "trend". Must also include `label`, `value`, `trend` (e.g. "+12%"), and `trend_direction` ("up", "down", "neutral").
-   Generate 5-8 sections covering: Executive Overview, Business Model, Growth Opportunities, Risk Assessment, Technology Position, Investment Roadmap, and an optional Summary.
+   - Based on the repository structure, generate a Mermaid.js flowchart (graph LR) mapping out the actual components found in the repository. If insufficient architectural structure is observed, set `architecture_diagram` to `null`.
+   - Output ONLY the raw Mermaid code string in the `architecture_diagram` JSON field (or `null`). Do not include markdown backticks (```mermaid) in the JSON value.
+6. **No Fabricated Numbers & No Secret Values**:
+   - NEVER invent dollar figures (e.g. "$50,000") or made-up percentages (e.g. "+20%"). Derive `associated_stat` values only from observed counts (files analyzed, issues by severity) or omit `associated_stat`.
+   - NEVER reproduce literal secret values; reference only file paths and variable names.
+7. **tldr_strip**: A quick-glance object with the most important KPIs for the top banner.
+8. **sections**: An ordered array of 5-8 report sections (`title`, `detailed_markdown`, optional `associated_stat` with `id`, `label`, `value`, `trend`, `trend_direction`).
 
 Respond with valid JSON matching this schema (NO markdown, NO commentary):
 {{
-    "overall_health_score": 75,
+    "overall_health_score": 72,
     "radar_metrics": {{
-        "Security": 80,
-        "Scalability": 60,
-        "Maintainability": 70,
-        "Performance": 85,
-        "Modernity": 90
+        "Security": 65,
+        "Scalability": 70,
+        "Maintainability": 75,
+        "Performance": 70,
+        "Modernity": 80
     }},
-    "tech_debt_estimate_days": 10,
+    "tech_debt_estimate_days": 8,
     "risk_level": "Medium",
-    "architecture_diagram": "graph LR\\n  A[Frontend] --> B[API Gateway]\\n  B --> C[(Database)]",
+    "architecture_diagram": null,
     "tldr_strip": {{
-        "overall_health": "75/100",
-        "tech_debt_days": "10 days",
+        "overall_health": "72/100",
+        "tech_debt_days": "8 days",
         "risk_level": "Medium",
-        "top_opportunity": "Add caching layer for 3x throughput"
+        "top_opportunity": "Consolidate duplicated state and fix API contract"
     }},
     "sections": [
         {{
             "title": "Executive Overview",
-            "detailed_markdown": "The codebase is currently in a production-ready state, built upon a modern, highly scalable technology stack. However, it carries a moderate amount of technical debt that must be addressed to ensure long-term stability and velocity.\\n\\n**Key Observations:**\\n* **Architecture**: The API layer is logically separated and well-structured, allowing for agile feature development.\\n* **Quality**: Comprehensive use of type safety significantly reduces runtime errors.\\n* **Action Item**: Allocate dedicated engineering cycles toward paying down debt in dependency management and edge-case testing.",
+            "detailed_markdown": "Concise executive overview grounded in observed repository findings.",
             "associated_stat": {{
                 "id": "health",
-                "label": "Codebase Health",
-                "value": "75/100",
-                "trend": "Stable",
+                "label": "Files Analyzed",
+                "value": 42,
+                "trend": "Observed",
                 "trend_direction": "neutral"
-            }}
-        }},
-        {{
-            "title": "Risk Assessment",
-            "detailed_markdown": "A thorough security analysis has uncovered two high-severity vulnerabilities within the authentication mechanisms. These gaps expose the system to potential unauthorized access and represent a significant risk to the business.\\n\\n**Priority Remediations (Next Sprint):**\\n* Implement robust OAuth2/OIDC compliant flows.\\n* Strengthen password hashing algorithms.\\n* Enforce strict session timeout protocols.\\n\\nFailure to act promptly leaves the organization vulnerable to substantial operational disruption and compliance penalties.",
-            "associated_stat": {{
-                "id": "risk",
-                "label": "Security Risk",
-                "value": "High",
-                "trend": "2 Critical CVEs",
-                "trend_direction": "down"
             }}
         }}
     ]
@@ -622,7 +620,7 @@ OUTPUT STRUCTURE (follow this order; use these exact section headers so the repo
 
 **Quick Overview:**
 - **Current State**: [What it does and who it serves, 1 sentence maximum]
-- **Competitive Edge**: [How this stack compares to the market. Say "No data" if no trend data available]
+- **Competitive Edge**: [How this stack compares to the market based on available trend data]
 - **Primary Risk**: [The single biggest threat, 1 sentence maximum]
 - **Top Opportunity**: [The single highest-value investment first, 1 sentence maximum]
 
@@ -654,19 +652,15 @@ Use **bold** for labels. Keep each subsection brief.
 | Optimization | Current | After | Savings |
 |--------------|---------|-------|---------|
 
-If no concrete optimizations are evident, say so in one sentence and skip the table.
-
 ## 4. Market & Competitive Context
 
-**If trend intelligence is present in the findings:** Provide a mix of metrics and strategic analysis based on the trend data:
+Provide a concise strategic analysis if trend intelligence is present in the findings, or state that market trend analysis was not available:
 - **Industry Trajectory**: [Where the market for this stack is heading]
-- **Talent Pool Risk**: [Is it getting harder/more expensive to hire for these technologies?]
+- **Talent Pool Risk**: [Hiring availability and ecosystem maturity]
 - **Modernization Urgency**: [Low, Medium, High, Critical based on trend momentum]
 
 **Competitive Analysis:**
-[Write a persuasive 2-3 sentence paragraph analyzing how the current tech stack impacts the company's ability to outmaneuver competitors. If the tech is modern, how does it accelerate them? If it's legacy, what specific opportunities or speed are they losing to faster startups?]
-
-**If no trend data:** Write one sentence: "Market trend analysis was not available for this assessment."
+[2-3 sentences analyzing how the current tech stack impacts engineering velocity and competitiveness.]
 
 ## 5. Business Risk Assessment
 

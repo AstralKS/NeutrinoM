@@ -105,7 +105,10 @@ class OpenRouterClient:
             OpenRouterError: If all API keys and models fail.
         """
         if model_id is None:
-            model_id = AvailableModels.get_default().id
+            model_id = (
+                self._settings.openrouter_default_model
+                or AvailableModels.get_default().id
+            )
 
         models_to_try = [model_id] + [
             m for m in AvailableModels.get_fallback_order() if m != model_id
@@ -272,7 +275,7 @@ class OpenRouterClient:
         try:
             return json.loads(content)
         except json.JSONDecodeError as e:
-            logger.error(f"Failed to parse JSON: {e}\nContent snippet: {content[:1000]}")
+            logger.error(f"Failed to parse JSON ({type(e).__name__}: {e.msg})")
             raise
 
     @property
