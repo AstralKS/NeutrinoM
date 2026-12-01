@@ -84,3 +84,32 @@ export interface GitHubRepo {
   updated_at: string | null;
   private: boolean;
 }
+
+export interface DemoSampleStats {
+  overall_health_score?: number | null;
+  risk_level?: string | null;
+  tech_debt_estimate_days?: number | null;
+  files_analyzed?: number | null;
+}
+
+export interface DemoSampleSummary {
+  slug: string;
+  repo_name: string;
+  repo_url: string;
+  description: string;
+  primary_stack: string[];
+  stats: DemoSampleStats;
+  generated_at: string;
+  is_placeholder?: boolean;
+}
+
+export interface DemoSampleDetail extends AnalysisResult {
+  slug: string;
+  repo_name: string;
+  description: string;
+  primary_stack: string[];
+  stats: DemoSampleStats;
+  generated_at: string;
+  ai_generated_note: string;
+  is_placeholder?: boolean;
+}

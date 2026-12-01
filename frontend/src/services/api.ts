@@ -1,5 +1,12 @@
 import axios from "axios";
-import type { AnalysisResult, AnalyzeRequest, HistoryItem, GitHubRepo } from "../types";
+import type {
+  AnalysisResult,
+  AnalyzeRequest,
+  DemoSampleDetail,
+  DemoSampleSummary,
+  HistoryItem,
+  GitHubRepo,
+} from "../types";
 import { supabase } from "./supabase";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -10,6 +17,15 @@ const api = axios.create({
     "Content-Type": "application/json",
   },
   timeout: 1200000, // 20 minutes (same as Streamlit app)
+});
+
+// Unauthenticated client for public guest demo endpoints (never attaches JWT)
+const publicApi = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    "Content-Type": "application/json",
+  },
+  timeout: 30000,
 });
 
 // Interceptor: attach Supabase JWT to all outgoing requests
@@ -87,5 +103,19 @@ export const ReportService = {
       { responseType: "blob" }
     );
     return response.data as Blob;
+  },
+};
+
+export const DemoService = {
+  /** List pre-analyzed guest demo samples (public, no auth) */
+  listSamples: async (): Promise<DemoSampleSummary[]> => {
+    const response = await publicApi.get("/demo/samples");
+    return response.data;
+  },
+
+  /** Fetch a single pre-analyzed guest demo sample by slug (public, no auth) */
+  getSample: async (slug: string): Promise<DemoSampleDetail> => {
+    const response = await publicApi.get(`/demo/samples/${encodeURIComponent(slug)}`);
+    return response.data;
   },
 };

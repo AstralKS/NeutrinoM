@@ -10,7 +10,13 @@ import { useNavigate } from "react-router-dom";
 
 export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
-  const [activeTab, setActiveTab] = useState("Features");
+  const navLinks = [
+    { label: "Live Demo", to: "/demo", external: false },
+    { label: "How It Works", to: "/#how-it-works", external: false },
+    { label: "GitHub", to: "https://github.com/AstralKS/NeutrinoM", external: true },
+  ];
+
+  const [activeTab, setActiveTab] = useState("Live Demo");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { scrollY } = useScroll();
   const { user, loading, signOut } = useAuth();
@@ -19,8 +25,6 @@ export function Navbar() {
   useMotionValueEvent(scrollY, "change", (latest) => {
     setIsScrolled(latest > 50);
   });
-
-  const navLinks = ["Features", "Company", "Blogs"];
 
   const handleSignOut = async () => {
     await signOut();
@@ -55,26 +59,42 @@ export function Navbar() {
 
         {/* Desktop Nav */}
         <div className="hidden md:flex items-center gap-1 bg-white/5 backdrop-blur-md px-2 py-1.5 rounded-full border border-white/5">
-          {navLinks.map((link) => (
-            <Link
-              key={link}
-              to="#"
-              onClick={() => setActiveTab(link)}
-              className={cn(
-                "px-4 py-1.5 rounded-full text-sm font-medium transition-all relative",
-                activeTab === link ? "text-white" : "text-zinc-400 hover:text-white"
-              )}
-            >
-              {activeTab === link && (
-                <motion.div
-                  layoutId="activeTab"
-                  className="absolute inset-0 bg-white/10 rounded-full"
-                  transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-                />
-              )}
-              <span className="relative z-10">{link}</span>
-            </Link>
-          ))}
+          {navLinks.map((item) =>
+            item.external ? (
+              <a
+                key={item.label}
+                href={item.to}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setActiveTab(item.label)}
+                className={cn(
+                  "px-4 py-1.5 rounded-full text-sm font-medium transition-all relative",
+                  activeTab === item.label ? "text-white" : "text-zinc-300 hover:text-white"
+                )}
+              >
+                <span className="relative z-10">{item.label}</span>
+              </a>
+            ) : (
+              <Link
+                key={item.label}
+                to={item.to}
+                onClick={() => setActiveTab(item.label)}
+                className={cn(
+                  "px-4 py-1.5 rounded-full text-sm font-medium transition-all relative",
+                  activeTab === item.label ? "text-white" : "text-zinc-300 hover:text-white"
+                )}
+              >
+                {activeTab === item.label && (
+                  <motion.div
+                    layoutId="activeTab"
+                    className="absolute inset-0 bg-white/10 rounded-full"
+                    transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
+              </Link>
+            )
+          )}
         </div>
 
         {/* Right Actions */}
@@ -94,7 +114,7 @@ export function Navbar() {
               </Link>
               <button
                 onClick={handleSignOut}
-                className="text-zinc-500 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/5"
+                className="text-zinc-400 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/5"
                 title="Sign out"
               >
                 <LogOut className="w-4 h-4" />
@@ -132,16 +152,29 @@ export function Navbar() {
           className="md:hidden bg-black/90 backdrop-blur-xl border-b border-white/10 overflow-hidden"
         >
           <div className="container mx-auto px-6 py-8 flex flex-col gap-6">
-            {navLinks.map((link) => (
-              <Link
-                key={link}
-                to="#"
-                className="text-lg font-medium text-zinc-300 hover:text-white"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                {link}
-              </Link>
-            ))}
+            {navLinks.map((item) =>
+              item.external ? (
+                <a
+                  key={item.label}
+                  href={item.to}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-lg font-medium text-zinc-300 hover:text-white"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  {item.label}
+                </a>
+              ) : (
+                <Link
+                  key={item.label}
+                  to={item.to}
+                  className="text-lg font-medium text-zinc-300 hover:text-white"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  {item.label}
+                </Link>
+              )
+            )}
             <div className="h-px bg-white/10 w-full" />
 
             {!loading && user ? (

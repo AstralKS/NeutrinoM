@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Navbar } from "../components/layout/Navbar";
 import { Footer } from "../components/layout/Footer";
 import { RepoSelector } from "../components/dashboard/RepoSelector";
@@ -16,11 +17,13 @@ export function DashboardPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [rateLimited, setRateLimited] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
   const handleAnalyze = async (url: string, token?: string) => {
     setIsLoading(true);
     setError(null);
+    setRateLimited(false);
     try {
       // Check health first (optional but good for UX)
       const isHealthy = await AnalysisService.checkHealth();
@@ -41,8 +44,17 @@ export function DashboardPage() {
       }
     } catch (err: any) {
       console.error(err);
+      const status = err.response?.status;
       const backendMessage = err.response?.data?.detail;
-      setError(backendMessage || err.message || "An error occurred during analysis.");
+      if (status === 429) {
+        setRateLimited(true);
+        setError(
+          backendMessage ||
+            "Daily analysis limit reached. Try the live guest demo while your quota resets."
+        );
+      } else {
+        setError(backendMessage || err.message || "An error occurred during analysis.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -81,10 +93,20 @@ export function DashboardPage() {
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="max-w-2xl mx-auto mb-8 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-3 text-red-200"
+              className="max-w-2xl mx-auto mb-8 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex flex-wrap items-center justify-between gap-3 text-red-200"
             >
-              <AlertCircle className="w-5 h-5 flex-shrink-0" />
-              <p>{error}</p>
+              <div className="flex items-center gap-3 min-w-0">
+                <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                <p className="text-sm">{error}</p>
+              </div>
+              {rateLimited && (
+                <Link
+                  to="/demo"
+                  className="text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg transition-colors shrink-0"
+                >
+                  Try Live Demo
+                </Link>
+              )}
             </motion.div>
           )}
 
@@ -102,7 +124,7 @@ export function DashboardPage() {
                   setResult(null);
                   setIsSidebarOpen(true);
                 }}
-                className="text-sm text-zinc-500 hover:text-white transition-colors mb-4"
+                className="text-sm text-zinc-400 hover:text-white transition-colors mb-4"
               >
                 ← Analyze another repository
               </button>
