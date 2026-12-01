@@ -1,5 +1,6 @@
 """Repository pattern for analysis CRUD operations."""
 
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from supabase import Client
@@ -40,6 +41,20 @@ class AnalysisRepository:
         if result.data:
             return AnalysisRecord.from_db_row(result.data[0])
         raise ValueError("Failed to create analysis record")
+
+    async def update(self, analysis_id: UUID, record: AnalysisRecord) -> AnalysisRecord:
+        """Update an existing analysis record by ID."""
+        data = record.to_db_dict()
+        data.pop("id", None)
+        result = (
+            self._table
+            .update(data)
+            .eq("id", str(analysis_id))
+            .execute()
+        )
+        if result.data:
+            return AnalysisRecord.from_db_row(result.data[0])
+        return record
 
     async def get_by_id(self, analysis_id: UUID) -> AnalysisRecord | None:
         """Get analysis record by ID.
@@ -99,7 +114,8 @@ class AnalysisRepository:
             .execute()
         )
 
-        return [AnalysisRecord.from_db_row(row) for row in result.data]
+        records = [AnalysisRecord.from_db_row(row) for row in result.data]
+        return [r for r in records if r.status == "completed"]
 
     async def list_recent(self, limit: int = 20) -> list[AnalysisRecord]:
         """List recent analysis records.
@@ -118,7 +134,31 @@ class AnalysisRepository:
             .execute()
         )
 
-        return [AnalysisRecord.from_db_row(row) for row in result.data]
+        records = [AnalysisRecord.from_db_row(row) for row in result.data]
+        return [r for r in records if r.status == "completed"]
+
+    async def count_recent_by_user(self, user_id: UUID, hours: int = 24) -> int:
+        """Count analyses created by a user within the last ``hours`` hours."""
+        cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+        result = (
+            self._table
+            .select("id", count="exact")
+            .eq("user_id", str(user_id))
+            .gte("created_at", cutoff)
+            .execute()
+        )
+        return result.count if result.count is not None else len(result.data or [])
+
+    async def count_recent_global(self, hours: int = 24) -> int:
+        """Count total analyses created across all users within the last ``hours`` hours."""
+        cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+        result = (
+            self._table
+            .select("id", count="exact")
+            .gte("created_at", cutoff)
+            .execute()
+        )
+        return result.count if result.count is not None else len(result.data or [])
 
     async def delete(self, analysis_id: UUID) -> bool:
         """Delete an analysis record.

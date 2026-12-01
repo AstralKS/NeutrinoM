@@ -17,12 +17,23 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from advisor.analysis import AnalysisOrchestrator
-from advisor.api.deps import AuthenticatedUser, get_current_user, get_optional_user
+from advisor.api.deps import AuthenticatedUser, get_current_user
 from advisor.config import get_settings
 from advisor.database.client import get_supabase_client
-from advisor.database.models import AnalysisRecord, AnalysisRequest, AnalysisResponse
+from advisor.database.models import (
+    AnalysisRecord,
+    AnalysisRequest,
+    AnalysisResponse,
+    TechStackInfo,
+)
 from advisor.database.repository import AnalysisRepository
-from advisor.github.client import GitHubError
+from advisor.demo import (
+    DemoSampleDetail,
+    DemoSampleSummary,
+    get_demo_sample,
+    list_demo_samples,
+)
+from advisor.github.client import GitHubClient, GitHubError
 from advisor.llm.client import OpenRouterError
 from advisor.reports.generator import generate_pdf
 
@@ -64,6 +75,9 @@ async def lifespan(app: FastAPI):
 
         settings = get_settings()
         logger.info(f"Loaded settings for {settings.app_name}")
+
+        demo_samples = list_demo_samples()
+        logger.info(f"Validated {len(demo_samples)} guest demo sample(s)")
     except Exception as e:
         logger.error(f"Failed to load settings: {e}")
         raise
@@ -118,6 +132,43 @@ async def health_check() -> HealthResponse:
     return HealthResponse()
 
 
+# ──────────────────────────────────────────────
+# Public Guest Demo endpoints (zero LLM / DB / GitHub calls)
+# ──────────────────────────────────────────────
+
+@app.get(
+    "/demo/samples",
+    response_model=list[DemoSampleSummary],
+    tags=["Demo"],
+)
+async def get_demo_samples() -> list[DemoSampleSummary]:
+    """List pre-analyzed guest demo repository summaries."""
+    return list_demo_samples()
+
+
+@app.get(
+    "/demo/samples/{slug}",
+    response_model=DemoSampleDetail,
+    tags=["Demo"],
+)
+async def get_demo_sample_detail(slug: str) -> DemoSampleDetail:
+    """Return full pre-analyzed report payload for a demo sample slug."""
+    sample = get_demo_sample(slug)
+    if sample is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Demo sample '{slug}' not found",
+        )
+    return sample
+
+
+# ──────────────────────────────────────────────
+# In-flight concurrency guards (single-worker process)
+# ──────────────────────────────────────────────
+_in_flight_users: set[str] = set()
+_in_flight_global: int = 0
+
+
 # Analysis endpoints
 @app.post(
     "/analyze",
@@ -127,17 +178,95 @@ async def health_check() -> HealthResponse:
 )
 async def analyze_repository(
     request: AnalysisRequest,
-    user: AuthenticatedUser | None = Depends(get_optional_user),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> AnalysisResponse:
     """Analyze a GitHub repository.
 
-    Accepts a repository URL and optional access token for private repos.
-    Returns analysis results including technical and executive summaries.
-
+    Requires authentication and enforces:
+    - Per-user in-flight limit (1 concurrent analysis)
+    - Global in-flight limit (MAX_CONCURRENT_ANALYSES, default 2)
+    - Rolling 24h per-user and global quotas (counted at start via pending record)
     Note: Access tokens are used ephemerally and never stored.
-    If an authenticated user is making the request, the analysis is linked to them.
     """
+    global _in_flight_global
+    settings = get_settings()
+
+    # Validate repo URL before acquiring slots or counting against daily quota
     try:
+        owner, repo_slug = GitHubClient.parse_repo_url(request.repo_url)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        ) from e
+
+    if user.id in _in_flight_users:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="You already have an analysis in progress. Please wait for it to finish.",
+        )
+
+    if _in_flight_global >= settings.max_concurrent_analyses:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                "Server is currently at maximum concurrent analysis capacity. "
+                "Please try again shortly or explore the guest demo."
+            ),
+        )
+
+    _in_flight_users.add(user.id)
+    _in_flight_global += 1
+    pending_record: AnalysisRecord | None = None
+    repo: AnalysisRepository | None = None
+
+    try:
+        try:
+            client = get_supabase_client()
+            repo = AnalysisRepository(client)
+            user_count = await repo.count_recent_by_user(UUID(user.id), hours=24)
+            if user_count >= settings.max_analyses_per_user_per_day:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=(
+                        f"Daily analysis limit reached ({settings.max_analyses_per_user_per_day} "
+                        "per user in 24h). Please try the guest demo or come back tomorrow."
+                    ),
+                )
+            global_count = await repo.count_recent_global(hours=24)
+            if global_count >= settings.max_analyses_global_per_day:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=(
+                        "Global daily analysis capacity reached. Please try the guest demo "
+                        "or check back later."
+                    ),
+                )
+        except HTTPException:
+            raise
+        except Exception as quota_err:
+            if _is_missing_table_error(quota_err):
+                logger.warning("Database table not found - skipping quota check")
+            else:
+                logger.warning(f"Quota check failed (non-fatal): {quota_err}")
+
+        # Count analysis when it STARTS by inserting a "pending" record
+        if repo is not None:
+            try:
+                pending_draft = AnalysisRecord(
+                    user_id=UUID(user.id),
+                    repo_url=request.repo_url,
+                    repo_name=f"{owner}/{repo_slug}",
+                    model_used="pending",
+                    tech_stack=TechStackInfo(),
+                    technical_summary="",
+                    executive_summary="",
+                    status="pending",
+                )
+                pending_record = await repo.create(pending_draft)
+            except Exception as pending_err:
+                logger.warning(f"Failed to create pending analysis record: {pending_err}")
+
         logger.info(f"Received analysis request for {request.repo_url}")
 
         # Create orchestrator with optional token
@@ -146,22 +275,35 @@ async def analyze_repository(
         )
 
         # Run analysis
-        result = await orchestrator.analyze(request.repo_url)
-
-        # Link to authenticated user if present
-        if user:
-            result.user_id = UUID(user.id)
-            logger.info(f"Linking analysis {result.repo_name} to user {user.id}")
-
-        # Store in database
         try:
-            client = get_supabase_client()
-            repo = AnalysisRepository(client)
-            saved = await repo.create(result)
-            analysis_id = saved.id
-        except Exception as db_error:
-            logger.warning(f"Failed to save to database: {db_error}")
-            analysis_id = None
+            result = await orchestrator.analyze(request.repo_url)
+        except Exception as run_err:
+            if repo is not None and pending_record is not None and pending_record.id is not None:
+                try:
+                    pending_record.status = "failed"
+                    pending_record.technical_summary = f"Analysis failed: {run_err}"
+                    await repo.update(pending_record.id, pending_record)
+                except Exception as update_err:
+                    logger.warning(f"Failed to mark pending record as failed: {update_err}")
+            raise
+
+        # Link to authenticated user and mark completed
+        result.user_id = UUID(user.id)
+        result.status = "completed"
+        logger.info(f"Linking analysis {result.repo_name} to user {user.id}")
+
+        # Persist completed analysis (update pending row if created, else insert)
+        analysis_id = pending_record.id if pending_record else None
+        if repo is not None:
+            try:
+                if pending_record is not None and pending_record.id is not None:
+                    saved = await repo.update(pending_record.id, result)
+                else:
+                    saved = await repo.create(result)
+                analysis_id = saved.id
+            except Exception as db_error:
+                logger.warning(f"Failed to save to database: {db_error}")
+                analysis_id = None
 
         # Extract per-call timings from timeline
         api_timings = []
@@ -183,6 +325,8 @@ async def analyze_repository(
             trend_data=result.trend_data,
         )
 
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -206,6 +350,9 @@ async def analyze_repository(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Analysis failed: {str(e) or 'Unknown error'}",
         ) from e
+    finally:
+        _in_flight_users.discard(user.id)
+        _in_flight_global = max(0, _in_flight_global - 1)
 
 
 @app.get(

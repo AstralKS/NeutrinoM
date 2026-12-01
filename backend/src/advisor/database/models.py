@@ -190,6 +190,7 @@ class AnalysisRecord(BaseModel):
     # Dual outputs - derived from same analysis
     technical_summary: str
     executive_summary: str
+    status: str = Field(default="completed")
 
     # Metadata
     analysis_duration_ms: int | None = None
@@ -217,6 +218,7 @@ class AnalysisRecord(BaseModel):
             "executive_stats": data.pop("executive_stats", None),
             "trend_data": data.pop("trend_data", None),
             "timeline": data.pop("timeline", None),
+            "status": data.pop("status", "completed"),
         }
 
         exec_sum = data.get("executive_summary", "")
@@ -247,6 +249,8 @@ class AnalysisRecord(BaseModel):
                     row["trend_data"] = meta.get("trend_data")
                 if "timeline" not in row or row["timeline"] is None:
                     row["timeline"] = meta.get("timeline")
+                if "status" not in row or row["status"] is None:
+                    row["status"] = meta.get("status", "completed")
             except json.JSONDecodeError:
                 pass
 

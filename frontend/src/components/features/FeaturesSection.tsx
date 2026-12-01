@@ -56,7 +56,7 @@ const features: Feature[] = [
 
 export function FeaturesSection() {
   return (
-    <section className="relative py-28 bg-black overflow-hidden">
+    <section id="how-it-works" className="relative py-28 bg-black overflow-hidden">
       <div className="container mx-auto px-6 relative z-10 origin-top scale-90">
         {/* Section Header */}
         <motion.div
@@ -75,10 +75,10 @@ export function FeaturesSection() {
             Capabilities
           </motion.span>
 
-          <h2 className="text-5xl md:text-7xl font-clash font-bold text-white mb-6 leading-tight">
+          <h2 className="text-4xl sm:text-5xl md:text-7xl font-clash font-bold tracking-normal text-white mb-6 leading-tight">
             Beyond Static Analysis
           </h2>
-          <p className="text-xl md:text-2xl text-zinc-400 max-w-2xl mx-auto leading-relaxed">
+          <p className="text-xl md:text-2xl text-zinc-300 max-w-2xl mx-auto leading-relaxed">
             Most tools just lint your code. We understand it.
           </p>
         </motion.div>

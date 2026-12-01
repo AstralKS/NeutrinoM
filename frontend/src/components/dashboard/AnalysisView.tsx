@@ -19,6 +19,8 @@ function timestampForFilename(): string {
 
 interface AnalysisViewProps {
   result: AnalysisResult;
+  isDemo?: boolean;
+  onSignInPrompt?: () => void;
 }
 
 const reportProseClass = "report-prose max-w-none";
@@ -31,12 +33,16 @@ function ReportMarkdown({ children }: { children: string }) {
   );
 }
 
-export function AnalysisView({ result }: AnalysisViewProps) {
+export function AnalysisView({ result, isDemo = false, onSignInPrompt }: AnalysisViewProps) {
   const [activeTab, setActiveTab] = useState<"technical" | "executive" | "timeline" | "trends">("technical");
   const [downloading, setDownloading] = useState<"technical" | "executive" | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const handleDownloadPdf = async (reportType: "technical" | "executive") => {
+    if (isDemo) {
+      onSignInPrompt?.();
+      return;
+    }
     setDownloadError(null);
     setDownloading(reportType);
     try {
@@ -81,7 +87,7 @@ export function AnalysisView({ result }: AnalysisViewProps) {
           </div>
           <span className="text-zinc-400 text-sm">{result.repo_url}</span>
         </div>
-        <div className="flex items-center gap-2 text-zinc-500 text-sm">
+        <div className="flex items-center gap-2 text-zinc-400 text-sm">
           <span>Model: {result.model_used || "Unknown"}</span>
         </div>
       </GlassCard>
@@ -112,26 +118,28 @@ export function AnalysisView({ result }: AnalysisViewProps) {
               className="w-full justify-start text-zinc-400"
               onClick={() => handleDownloadPdf("technical")}
               disabled={downloading !== null}
+              title={isDemo ? "Sign in to export PDF reports" : undefined}
             >
               {downloading === "technical" ? (
                 <Loader2 className="w-4 h-4 mr-2 shrink-0 animate-spin" />
               ) : (
                 <Download className="w-4 h-4 mr-2 shrink-0" />
               )}
-              Technical Report (PDF)
+              {isDemo ? "Sign in for Technical PDF" : "Technical Report (PDF)"}
             </Button>
             <Button
               variant="outline"
               className="w-full justify-start text-zinc-400"
               onClick={() => handleDownloadPdf("executive")}
               disabled={downloading !== null}
+              title={isDemo ? "Sign in to export PDF reports" : undefined}
             >
               {downloading === "executive" ? (
                 <Loader2 className="w-4 h-4 mr-2 shrink-0 animate-spin" />
               ) : (
                 <Download className="w-4 h-4 mr-2 shrink-0" />
               )}
-              Executive Report (PDF)
+              {isDemo ? "Sign in for Executive PDF" : "Executive Report (PDF)"}
             </Button>
           </div>
         </div>

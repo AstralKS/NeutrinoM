@@ -61,14 +61,14 @@ export function Hero() {
             </span>
           </motion.div>
 
-          <h1 className="text-6xl md:text-8xl font-clash font-bold tracking-tight text-white mb-8 leading-[1.08]">
+          <h1 className="text-5xl sm:text-6xl md:text-8xl font-clash font-bold tracking-normal text-white mb-8 leading-[1.08]">
             Understand Any <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-cyan-200 to-white text-glow">
               Codebase in Minutes
             </span>
           </h1>
 
-          <p className="text-xl md:text-2xl text-zinc-400 max-w-2xl mb-12 leading-relaxed font-light">
+          <p className="text-xl md:text-2xl text-zinc-300 max-w-2xl mb-12 leading-relaxed font-light">
             Turn complex repositories into clear technical and executive insights powered by AI.
           </p>
 
@@ -77,6 +77,11 @@ export function Hero() {
               <Button size="lg" className="group rounded-full pl-8 pr-6">
                 Analyze a Repository
                 <ArrowRight className="ml-2 w-4 h-4 group-hover:translate-x-1 transition-transform inline-block" />
+              </Button>
+            </Link>
+            <Link to="/demo">
+              <Button variant="outline" size="lg" className="rounded-full px-7 text-zinc-200 border-white/20 hover:border-white/40">
+                Try Live Demo (No Sign-In)
               </Button>
             </Link>
           </div>

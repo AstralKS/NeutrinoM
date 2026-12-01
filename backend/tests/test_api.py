@@ -7,14 +7,21 @@ import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock, AsyncMock
 
+from advisor.api.deps import AuthenticatedUser, get_current_user
 from advisor.api.endpoints import app
 from advisor.database.models import AnalysisRecord, TechStackInfo
 
 
 @pytest.fixture
 def client():
-    """Create test client."""
-    return TestClient(app)
+    """Create test client with authenticated user override for protected routes."""
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        id="00000000-0000-0000-0000-000000000001",
+        email="test@example.com",
+        provider="github",
+    )
+    yield TestClient(app)
+    app.dependency_overrides.clear()
 
 
 class TestHealthEndpoint:

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Github, Loader2, UserCheck } from "lucide-react";
+import { Github, Loader2, Sparkles, UserCheck } from "lucide-react";
 import { supabase } from "../services/supabase";
 import { useAuth } from "../contexts/AuthProvider";
 import { NeutrinoLogo } from "../components/ui/NeutrinoLogo";
@@ -146,36 +146,43 @@ export default function LoginPage() {
               <div className="w-full border-t border-white/10" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-[#0f0f13] px-3 text-zinc-500 font-medium">
+              <span className="bg-[#0f0f13] px-3 text-zinc-400 font-medium">
                 Or
               </span>
             </div>
           </div>
 
-          <button
-            onClick={handleDemoLogin}
-            disabled={isLoggingIn !== null}
-            className="w-full relative flex items-center justify-center gap-3 bg-indigo-600 hover:bg-indigo-500 text-white p-4 rounded-xl font-medium transition-all group disabled:opacity-50 hover:shadow-[0_0_20px_rgba(99,102,241,0.3)] shadow-[0_0_10px_rgba(99,102,241,0.15)]"
-          >
-            {isLoggingIn === "demo" ? (
-              <>
-                <Loader2 className="w-5 h-5 animate-spin text-white/70" />
-                Logging in...
-              </>
-            ) : (
-              <>
-                <UserCheck className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                Log in as Guest Judge
-              </>
-            )}
-          </button>
+          <div className="space-y-3">
+            <Link
+              to="/demo"
+              className="w-full relative flex items-center justify-center gap-3 bg-white/5 hover:bg-white/10 border border-indigo-500/30 hover:border-indigo-400/50 text-indigo-200 p-4 rounded-xl font-medium transition-all group"
+            >
+              <Sparkles className="w-5 h-5 text-indigo-400 group-hover:scale-110 transition-transform" />
+              Try Live Demo (No Sign-In)
+            </Link>
+
+            <button
+              onClick={handleDemoLogin}
+              disabled={isLoggingIn !== null}
+              className="w-full relative flex items-center justify-center gap-3 bg-indigo-600 hover:bg-indigo-500 text-white p-4 rounded-xl font-medium transition-all group disabled:opacity-50 hover:shadow-[0_0_20px_rgba(99,102,241,0.3)] shadow-[0_0_10px_rgba(99,102,241,0.15)]"
+            >
+              {isLoggingIn === "demo" ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin text-white/70" />
+                  Logging in...
+                </>
+              ) : (
+                <>
+                  <UserCheck className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                  Log in as Guest Judge
+                </>
+              )}
+            </button>
+          </div>
 
           <div className="mt-8 pt-6 border-t border-white/5 text-center px-4">
-            <p className="text-xs text-zinc-500 leading-relaxed">
-              By signing in, you agree to Neutrino's{" "}
-              <a href="#" className="text-zinc-400 hover:text-white underline underline-offset-2 decoration-white/20 transition-colors">Terms of Service</a>
-              {" "}and{" "}
-              <a href="#" className="text-zinc-400 hover:text-white underline underline-offset-2 decoration-white/20 transition-colors">Privacy Policy</a>.
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Private GitHub tokens are used ephemerally in memory for repository fetching and are never stored.
             </p>
           </div>
         </GlassCard>

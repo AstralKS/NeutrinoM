@@ -6,6 +6,7 @@ import { FeaturesSection } from "./components/features/FeaturesSection";
 import { DashboardPreviewSection } from "./components/features/DashboardPreviewSection";
 import { Footer } from "./components/layout/Footer";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DemoPage } from "./pages/DemoPage";
 import LoginPage from "./pages/LoginPage";
 import { AuthProvider, useAuth } from "./contexts/AuthProvider";
 import { AnalysisService } from "./services/api";
@@ -53,6 +54,8 @@ function AppRoutes() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/demo" element={<DemoPage />} />
+      <Route path="/demo/:slug" element={<DemoPage />} />
       <Route
         path="/dashboard"
         element={
