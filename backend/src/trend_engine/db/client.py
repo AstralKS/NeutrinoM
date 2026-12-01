@@ -84,7 +84,7 @@ class SupabaseDB:
         headers = {**self._headers}
         if upsert and on_conflict:
             headers["Prefer"] = (
-                f"return=representation,resolution=merge-duplicates"
+                "return=representation,resolution=merge-duplicates"
             )
         elif on_conflict:
             headers["Prefer"] = "return=representation,resolution=ignore-duplicates"

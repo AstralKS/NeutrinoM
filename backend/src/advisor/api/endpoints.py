@@ -5,12 +5,13 @@ Main API layer for the AI Development Advisor.
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Header, status
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -22,8 +23,8 @@ from advisor.database.client import get_supabase_client
 from advisor.database.models import AnalysisRecord, AnalysisRequest, AnalysisResponse
 from advisor.database.repository import AnalysisRepository
 from advisor.github.client import GitHubError
-from advisor.reports.generator import generate_pdf
 from advisor.llm.client import OpenRouterError
+from advisor.reports.generator import generate_pdf
 
 logger = logging.getLogger(__name__)
 
@@ -37,18 +38,19 @@ async def lifespan(app: FastAPI):
         # Load environment variables explicitly (local dev only)
         # On Render/production, env vars are injected by the platform
         from pathlib import Path
+
         from dotenv import load_dotenv
 
         env_loaded = False
         # Try project root first (monorepo: NeutrinoM/.env)
         project_root = Path(__file__).parent.parent.parent.parent.parent
         env_path = project_root / ".env"
-        
+
         if env_path.exists():
             load_dotenv(env_path, override=True)
             logger.info(f"Loaded environment from {env_path}")
             env_loaded = True
-        
+
         # Also try CWD/.env (when running from backend/)
         if not env_loaded:
             cwd_env = Path.cwd() / ".env"
@@ -84,9 +86,7 @@ app = FastAPI(
 )
 
 # CORS middleware — environment-aware origins
-import os as _os
-
-_allowed_origins_env = _os.getenv("ALLOWED_ORIGINS", "")
+_allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "")
 _allowed_origins = [
     "https://neutrino-m.vercel.app",
     "http://localhost:5173",
@@ -268,7 +268,7 @@ async def list_analyses(limit: int = 20) -> AnalysisListResponse:
         if "relation" in error_str and "does not exist" in error_str:
             logger.warning("Database table not found - returning empty list")
             return AnalysisListResponse(analyses=[], count=0)
-        
+
         logger.error(f"Failed to list analyses: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

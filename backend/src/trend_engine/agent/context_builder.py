@@ -13,7 +13,7 @@ never unstructured text, never raw search results.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -100,7 +100,7 @@ class TrendContextBuilder:
         # Step 4: Assemble TrendContext
         return TrendContext(
             query=query,
-            retrieved_at=datetime.now(timezone.utc),
+            retrieved_at=datetime.now(UTC),
             related_trends=related_trends,
         )
 

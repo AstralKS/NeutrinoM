@@ -13,12 +13,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from trend_engine.batch.architecture import generate_architecture_snapshot
 from trend_engine.batch.clustering import cluster_embeddings
-from trend_engine.batch.enrichment import generate_business_signals, scrape_market_stats
+from trend_engine.batch.enrichment import scrape_market_stats
 from trend_engine.batch.labeling import (
     generate_cluster_label,
     get_representative_chunks,
@@ -27,7 +27,7 @@ from trend_engine.batch.labeling import (
 from trend_engine.batch.scoring import compute_trend_scores
 from trend_engine.batch.temporal import compute_acceleration, compute_temporal_metrics
 from trend_engine.config import TrendEngineSettings, get_settings
-from trend_engine.db.client import SupabaseDB, close_http_client, init_http_client
+from trend_engine.db.client import close_http_client, init_http_client
 from trend_engine.db.repository import TrendRepository
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ async def run_batch_job(
     repo = TrendRepository()
 
     stats: dict[str, Any] = {
-        "started_at": datetime.now(timezone.utc).isoformat(),
+        "started_at": datetime.now(UTC).isoformat(),
         "chunks_processed": 0,
         "raw_clusters": 0,
         "surviving_clusters": 0,
@@ -89,7 +89,7 @@ async def run_batch_job(
 
     # ── Step 2: Fetch all chunks within the rolling window ──────────
 
-    window_start = datetime.now(timezone.utc) - timedelta(
+    window_start = datetime.now(UTC) - timedelta(
         days=cfg.rolling_window_days
     )
     chunk_data = await repo.get_all_chunks_in_window(window_start)
@@ -165,7 +165,7 @@ async def run_batch_job(
             "credibility_score": temporal["credibility_score"],
             "source_diversity_score": temporal["source_diversity_score"],
             "architecture_snapshot": architecture,
-            "last_updated": datetime.now(timezone.utc).isoformat(),
+            "last_updated": datetime.now(UTC).isoformat(),
         }
 
         cluster_records.append(record)
@@ -192,11 +192,11 @@ async def run_batch_job(
 
     for record in cluster_records:
         cluster_id = record["id"]
-        current_members = set(
+        {
             cluster["member_chunk_ids"]
             for cluster in surviving_clusters
             if str(uuid.UUID(cluster_id)) == cluster_id  # match by id
-        )
+        }
 
         # Check if relabeling is needed
         needs_label = True  # Default: new cluster
@@ -261,7 +261,7 @@ async def run_batch_job(
         }
         await repo.upsert_cluster(update_data)
 
-    stats["finished_at"] = datetime.now(timezone.utc).isoformat()
+    stats["finished_at"] = datetime.now(UTC).isoformat()
     stats["status"] = "success"
     logger.info(f"Batch job complete: {stats}")
     return stats

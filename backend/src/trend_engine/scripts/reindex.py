@@ -70,7 +70,7 @@ async def reindex() -> None:
                 "chunk_text": ct,
                 "embedding": str(emb),
             }
-            for ct, emb in zip(chunks, embeddings)
+            for ct, emb in zip(chunks, embeddings, strict=False)
         ]
 
         await repo.insert_chunks(chunk_rows)

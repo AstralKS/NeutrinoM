@@ -19,12 +19,6 @@ from advisor.analysis.core.deep_review import DeepReviewOrchestrator
 from advisor.analysis.core.timeline import AnalysisTimeline
 from advisor.database.models import (
     AnalysisRecord,
-    ArchitecturePattern,
-    BusinessModel,
-    Feature,
-    Integration,
-    Recommendation,
-    RiskItem,
     TechStackInfo,
 )
 from advisor.github.client import GitHubClient
@@ -110,7 +104,7 @@ class AnalysisOrchestrator:
             tech_tags = self._get_tech_tags(tech_stack)
             self._deep_reviewer._tech_tags = tech_tags
             self._deep_reviewer._trend_context = trend_context
-            
+
             deep_result = await self._deep_reviewer.review(repo_name, file_contents)
             self._timeline.complete_phase("deep_review")
         except Exception as e:
@@ -284,15 +278,15 @@ class AnalysisOrchestrator:
             if t.lower() not in seen:
                 seen.add(t.lower())
                 final_tags.append(t.lower())
-        
+
         tags = final_tags[:7]
 
 
         logger.info(f"Searching trends for {len(tags)} technologies: {tags}")
 
         try:
-            from trend_engine.search.pipeline import TrendSearchPipeline as TrendMaster
             from advisor.trends import RAGStore as RAGManager
+            from trend_engine.search.pipeline import TrendSearchPipeline as TrendMaster
 
             rag = RAGManager()
             trend_master = TrendMaster()
@@ -309,7 +303,7 @@ class AnalysisOrchestrator:
             cached_insights: list[str] = []
             uncached_tags: list[str] = []
 
-            for tag, result in zip(tags, cache_results):
+            for tag, result in zip(tags, cache_results, strict=False):
                 if isinstance(result, Exception):
                     logger.debug(f"RAG cache check failed for '{tag}': {result}")
                     uncached_tags.append(tag)
@@ -354,7 +348,7 @@ class AnalysisOrchestrator:
                             )
                             if result:
                                 return self._format_insight(tag, result, "fresh")
-                        except asyncio.TimeoutError:
+                        except TimeoutError:
                             logger.warning(f"Trend search timed out for '{tag}'")
                         except Exception as e:
                             logger.warning(f"Trend search failed for '{tag}': {e}")
@@ -367,7 +361,7 @@ class AnalysisOrchestrator:
                         timeout=120.0  # Global timeout for all tags
                     )
                     fresh_insights = [r for r in results if r]
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     logger.warning("Global trend search phase timed out")
 
             all_insights = cached_insights + fresh_insights
@@ -403,7 +397,7 @@ class AnalysisOrchestrator:
         version_info = getattr(insight, "version_info", "")
 
         parts = [f"### {tag}"]
-        
+
         meta = []
         if direction:
             meta.append(f"**Direction**: {direction}")
@@ -411,17 +405,17 @@ class AnalysisOrchestrator:
             meta.append(f"**Momentum**: {momentum}")
         if latest_version:
             meta.append(f"**Latest Version**: `{latest_version}`")
-        
+
         if meta:
             parts.append(" | ".join(meta) + "\n")
-            
+
         if version_info:
             parts.append(f"> **Version Context:** {version_info}\n")
 
         parts.append("#### Key Insights")
         for pt in points[:10]:
             parts.append(f"- {pt}")
-            
+
         if risks or opps:
             parts.append("\n#### Strategic Outlook")
             for r in risks[:5]:

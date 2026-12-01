@@ -9,11 +9,8 @@ Label contract: noun phrase under 10 words, no verbs, no marketing language.
 
 from __future__ import annotations
 
-import json
 import logging
-from typing import Any
 
-import httpx
 import numpy as np
 
 from trend_engine.config import TrendEngineSettings, get_settings
@@ -146,10 +143,7 @@ def get_representative_chunks(
         dot = np.dot(centroid_arr, emb_arr)
         norm_c = np.linalg.norm(centroid_arr)
         norm_e = np.linalg.norm(emb_arr)
-        if norm_c > 0 and norm_e > 0:
-            sim = dot / (norm_c * norm_e)
-        else:
-            sim = 0.0
+        sim = dot / (norm_c * norm_e) if norm_c > 0 and norm_e > 0 else 0.0
         similarities.append(float(sim))
 
     # Get top-k indices

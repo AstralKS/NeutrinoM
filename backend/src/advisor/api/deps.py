@@ -8,8 +8,8 @@ import logging
 from typing import Annotated
 
 import jwt
+from fastapi import Header, HTTPException, status
 from jwt import PyJWKClient
-from fastapi import Depends, Header, HTTPException, status
 
 from advisor.config import get_settings
 
@@ -115,17 +115,17 @@ async def get_current_user(
             access_token=token,
         )
 
-    except jwt.ExpiredSignatureError:
+    except jwt.ExpiredSignatureError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token has expired",
-        )
+        ) from e
     except jwt.InvalidTokenError as e:
         logger.warning(f"JWT validation failed: {type(e).__name__}: {e}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid authentication token: {type(e).__name__}",
-        )
+        ) from e
 
 
 async def get_optional_user(

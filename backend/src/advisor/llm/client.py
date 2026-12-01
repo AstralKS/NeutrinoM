@@ -202,7 +202,7 @@ class OpenRouterClient:
         }
 
         client = self._get_http_client()
-        
+
         max_retries = 4
         for attempt in range(max_retries):
             start_time = time.perf_counter()
@@ -248,7 +248,7 @@ class OpenRouterClient:
     def _parse_json_response(self, content: str) -> Any:
         """Parse JSON from LLM response, handling markdown code blocks."""
         import re
-        
+
         content = content.strip()
         # Extract content inside markdown code blocks if present
         match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", content)

@@ -1,11 +1,11 @@
 """Tests for temporal modeling — known input/output fixtures."""
 
-import pytest
-import math
-from datetime import datetime, timezone, timedelta
-from unittest.mock import patch, MagicMock
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
-from trend_engine.batch.temporal import compute_temporal_metrics, compute_acceleration
+import pytest
+
+from trend_engine.batch.temporal import compute_acceleration, compute_temporal_metrics
 
 
 class MockSettings:
@@ -23,7 +23,7 @@ class TestTemporalMetrics:
 
     def test_recent_docs_higher_weight(self):
         """Documents published today should have higher weight than older ones."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         member_data = [
             {
                 "document_id": "doc_1",
@@ -49,7 +49,7 @@ class TestTemporalMetrics:
 
     def test_growth_rate_positive_when_recent_heavy(self):
         """Growth rate should be positive when recent activity exceeds baseline."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         # 5 docs in last 7 days, 2 old
         member_data = [
             {
@@ -74,7 +74,7 @@ class TestTemporalMetrics:
 
     def test_credibility_is_mean_source_weight(self):
         """Credibility score should be mean of source weights."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         member_data = [
             {
                 "document_id": f"doc_{i}",
@@ -90,7 +90,7 @@ class TestTemporalMetrics:
 
     def test_source_diversity_increases_with_unique_sources(self):
         """More unique sources should increase diversity score."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         # All same source
         same_source = [
@@ -120,7 +120,7 @@ class TestTemporalMetrics:
 
     def test_deduplication_by_document_id(self):
         """Multiple chunks from same document should count as one document."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         member_data = [
             {
                 "document_id": "doc_1",  # Same doc

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from datetime import datetime, timezone, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ def mock_settings():
 @pytest.fixture
 def sample_documents():
     """Sample document data for testing."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return [
         {
             "title": f"Test Doc {i}",
@@ -47,7 +47,7 @@ def sample_documents():
 @pytest.fixture
 def sample_chunk_data():
     """Sample chunk data with embeddings for clustering tests."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     import random
     random.seed(42)
 

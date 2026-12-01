@@ -1,7 +1,7 @@
 """Analysis module - repository analysis and code review.
 
 Organized into submodules:
-- core/: Main orchestration and deep review logic  
+- core/: Main orchestration and deep review logic
 - detectors/: Stack, feature, and integration detection
 - analyzers/: Architecture, risk, business analysis
 
@@ -14,7 +14,7 @@ Usage:
 # Only export core components that are actually used
 from advisor.analysis.core import (
     AnalysisOrchestrator,
-    DeepReviewOrchestrator, 
+    DeepReviewOrchestrator,
     TokenOptimizer,
 )
 

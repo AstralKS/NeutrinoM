@@ -136,12 +136,11 @@ class StrategicFetcher:
             score += 60
 
         # Boost for root-level important files
-        if "/" not in path:
-            if any(f in path_lower for f in [
-                "package.json", "pyproject.toml", "requirements.txt",
-                "readme", "dockerfile", "docker-compose",
-            ]):
-                score += 150
+        if "/" not in path and any(f in path_lower for f in [
+            "package.json", "pyproject.toml", "requirements.txt",
+            "readme", "dockerfile", "docker-compose",
+        ]):
+            score += 150
 
         # Reduce score for test files (still fetch but lower priority)
         if any(t in path_lower for t in ["test", "spec", "__tests__", "mock"]):
@@ -182,7 +181,7 @@ class StrategicFetcher:
             results = await asyncio.gather(*tasks, return_exceptions=True)
 
             # Collect successful results
-            for path, result in zip(batch, results):
+            for path, result in zip(batch, results, strict=False):
                 if isinstance(result, str) and result:
                     contents[path] = result
                 elif isinstance(result, Exception):

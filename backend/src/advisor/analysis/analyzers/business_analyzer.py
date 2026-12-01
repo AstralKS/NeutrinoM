@@ -10,12 +10,10 @@ Analyzes HOW an app makes money and grows by using LLM semantic analysis to dete
 import json
 import logging
 import os
-from typing import Any
 
 from pydantic import BaseModel, Field
 
 from advisor.analysis.detectors.feature_extractor import Feature
-
 
 logger = logging.getLogger(__name__)
 

@@ -12,11 +12,10 @@ that has context awareness through RAG.
 
 import asyncio
 import logging
-from typing import Any
 
+from advisor.database.models import ExecutiveStats
 from advisor.llm.client import OpenRouterClient
 from advisor.llm.parser import parse_llm_json
-from advisor.database.models import ExecutiveStats
 
 logger = logging.getLogger(__name__)
 

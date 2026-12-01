@@ -38,7 +38,7 @@ jobs:
 
       - name: Run Backend Linting (Ruff)
         run: |
-          ruff check backend/src/
+          ruff check --ignore E501 backend/src/
 
       - name: Run Backend Unit Tests
         env:

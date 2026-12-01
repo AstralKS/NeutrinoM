@@ -15,7 +15,6 @@ from pydantic import BaseModel, Field
 
 from advisor.database.models import RiskItem, TechStackInfo
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -299,10 +298,7 @@ class DebtPrioritizer:
 
                         # Map ESLint severity (2 = error, 1 = warning)
                         eslint_severity = message.get("severity", 1)
-                        if eslint_severity == 2:
-                            severity = "high"
-                        else:
-                            severity = "medium"
+                        severity = "high" if eslint_severity == 2 else "medium"
 
                         scores = SEVERITY_SCORES.get(severity, SEVERITY_SCORES["medium"])
 

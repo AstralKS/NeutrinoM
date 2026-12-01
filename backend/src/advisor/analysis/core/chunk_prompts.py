@@ -28,31 +28,16 @@ def extract_signatures(files: dict[str, str]) -> dict[str, str]:
             if stripped.startswith((
                 "import ", "from ", "require(", "const ", "export ",
                 "module.exports",
-            )):
-                sig_lines.append(line)
-            # Keep function/class/interface declarations
-            elif stripped.startswith((
+            )) or stripped.startswith((
                 "def ", "class ", "async def ", "function ",
                 "async function ", "interface ", "type ", "enum ",
-            )):
-                sig_lines.append(line)
-            # Keep decorators
-            elif stripped.startswith("@"):
-                sig_lines.append(line)
-            # Keep export declarations
-            elif stripped.startswith((
+            )) or stripped.startswith("@") or stripped.startswith((
                 "export default", "export const",
                 "export function", "export class",
-            )):
-                sig_lines.append(line)
-            # Keep route/endpoint definitions
-            elif any(kw in stripped.lower() for kw in (
+            )) or any(kw in stripped.lower() for kw in (
                 "router.", "app.get", "app.post", "app.put",
                 "app.delete", "app.patch", "@app.", "@router.",
-            )):
-                sig_lines.append(line)
-            # Keep config files fully
-            elif path.endswith((".yaml", ".yml", ".json", ".toml")):
+            )) or path.endswith((".yaml", ".yml", ".json", ".toml")):
                 sig_lines.append(line)
 
         if sig_lines:

@@ -1,9 +1,10 @@
 """Tests for trend scoring and classification against synthetic cluster data."""
 
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
-from trend_engine.batch.scoring import compute_trend_scores, _min_max_norm, _percentile
+import pytest
+
+from trend_engine.batch.scoring import _min_max_norm, _percentile, compute_trend_scores
 
 
 class MockSettings:
