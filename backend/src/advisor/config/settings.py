@@ -92,6 +92,11 @@ class Settings(BaseSettings):
         ge=1,
         description="Maximum total live analyses allowed globally in a rolling 24-hour window",
     )
+    max_concurrent_analyses: int = Field(
+        default=2,
+        ge=1,
+        description="Maximum concurrent live analyses allowed globally",
+    )
 
     @field_validator("supabase_url")
     @classmethod

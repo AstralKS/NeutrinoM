@@ -42,6 +42,20 @@ class AnalysisRepository:
             return AnalysisRecord.from_db_row(result.data[0])
         raise ValueError("Failed to create analysis record")
 
+    async def update(self, analysis_id: UUID, record: AnalysisRecord) -> AnalysisRecord:
+        """Update an existing analysis record by ID."""
+        data = record.to_db_dict()
+        data.pop("id", None)
+        result = (
+            self._table
+            .update(data)
+            .eq("id", str(analysis_id))
+            .execute()
+        )
+        if result.data:
+            return AnalysisRecord.from_db_row(result.data[0])
+        return record
+
     async def get_by_id(self, analysis_id: UUID) -> AnalysisRecord | None:
         """Get analysis record by ID.
 

@@ -20,7 +20,12 @@ from advisor.analysis import AnalysisOrchestrator
 from advisor.api.deps import AuthenticatedUser, get_current_user
 from advisor.config import get_settings
 from advisor.database.client import get_supabase_client
-from advisor.database.models import AnalysisRecord, AnalysisRequest, AnalysisResponse
+from advisor.database.models import (
+    AnalysisRecord,
+    AnalysisRequest,
+    AnalysisResponse,
+    TechStackInfo,
+)
 from advisor.database.repository import AnalysisRepository
 from advisor.demo import (
     DemoSampleDetail,
@@ -157,6 +162,13 @@ async def get_demo_sample_detail(slug: str) -> DemoSampleDetail:
     return sample
 
 
+# ──────────────────────────────────────────────
+# In-flight concurrency guards (single-worker process)
+# ──────────────────────────────────────────────
+_in_flight_users: set[str] = set()
+_in_flight_global: int = 0
+
+
 # Analysis endpoints
 @app.post(
     "/analyze",
@@ -170,12 +182,36 @@ async def analyze_repository(
 ) -> AnalysisResponse:
     """Analyze a GitHub repository.
 
-    Requires authentication and enforces rolling 24h per-user and global quotas.
-    Accepts a repository URL and optional access token for private repos.
+    Requires authentication and enforces:
+    - Per-user in-flight limit (1 concurrent analysis)
+    - Global in-flight limit (MAX_CONCURRENT_ANALYSES, default 2)
+    - Rolling 24h per-user and global quotas (counted at start via pending record)
     Note: Access tokens are used ephemerally and never stored.
     """
+    global _in_flight_global
+    settings = get_settings()
+
+    if user.id in _in_flight_users:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="You already have an analysis in progress. Please wait for it to finish.",
+        )
+
+    if _in_flight_global >= settings.max_concurrent_analyses:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                "Server is currently at maximum concurrent analysis capacity. "
+                "Please try again shortly or explore the guest demo."
+            ),
+        )
+
+    _in_flight_users.add(user.id)
+    _in_flight_global += 1
+    pending_record: AnalysisRecord | None = None
+    repo: AnalysisRepository | None = None
+
     try:
-        settings = get_settings()
         try:
             client = get_supabase_client()
             repo = AnalysisRepository(client)
@@ -205,6 +241,24 @@ async def analyze_repository(
             else:
                 logger.warning(f"Quota check failed (non-fatal): {quota_err}")
 
+        # Count analysis when it STARTS by inserting a "pending" record
+        if repo is not None:
+            try:
+                repo_name_hint = request.repo_url.rstrip("/").split("github.com/")[-1]
+                pending_draft = AnalysisRecord(
+                    user_id=UUID(user.id),
+                    repo_url=request.repo_url,
+                    repo_name=repo_name_hint,
+                    model_used="pending",
+                    tech_stack=TechStackInfo(),
+                    technical_summary="",
+                    executive_summary="",
+                    status="pending",
+                )
+                pending_record = await repo.create(pending_draft)
+            except Exception as pending_err:
+                logger.warning(f"Failed to create pending analysis record: {pending_err}")
+
         logger.info(f"Received analysis request for {request.repo_url}")
 
         # Create orchestrator with optional token
@@ -213,21 +267,35 @@ async def analyze_repository(
         )
 
         # Run analysis
-        result = await orchestrator.analyze(request.repo_url)
+        try:
+            result = await orchestrator.analyze(request.repo_url)
+        except Exception as run_err:
+            if repo is not None and pending_record is not None and pending_record.id is not None:
+                try:
+                    pending_record.status = "failed"
+                    pending_record.technical_summary = f"Analysis failed: {run_err}"
+                    await repo.update(pending_record.id, pending_record)
+                except Exception as update_err:
+                    logger.warning(f"Failed to mark pending record as failed: {update_err}")
+            raise
 
-        # Link to authenticated user
+        # Link to authenticated user and mark completed
         result.user_id = UUID(user.id)
+        result.status = "completed"
         logger.info(f"Linking analysis {result.repo_name} to user {user.id}")
 
-        # Store in database
-        try:
-            client = get_supabase_client()
-            repo = AnalysisRepository(client)
-            saved = await repo.create(result)
-            analysis_id = saved.id
-        except Exception as db_error:
-            logger.warning(f"Failed to save to database: {db_error}")
-            analysis_id = None
+        # Persist completed analysis (update pending row if created, else insert)
+        analysis_id = pending_record.id if pending_record else None
+        if repo is not None:
+            try:
+                if pending_record is not None and pending_record.id is not None:
+                    saved = await repo.update(pending_record.id, result)
+                else:
+                    saved = await repo.create(result)
+                analysis_id = saved.id
+            except Exception as db_error:
+                logger.warning(f"Failed to save to database: {db_error}")
+                analysis_id = None
 
         # Extract per-call timings from timeline
         api_timings = []
@@ -274,6 +342,9 @@ async def analyze_repository(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Analysis failed: {str(e) or 'Unknown error'}",
         ) from e
+    finally:
+        _in_flight_users.discard(user.id)
+        _in_flight_global = max(0, _in_flight_global - 1)
 
 
 @app.get(
