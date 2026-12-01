@@ -239,8 +239,12 @@ class OpenRouterClient:
                 f"(tokens: {usage.get('total_tokens', '?')})"
             )
 
+            content = data["choices"][0]["message"].get("content")
+            if not content or not content.strip():
+                raise OpenRouterError(f"Model {model} returned empty content")
+
             return {
-                "content": data["choices"][0]["message"]["content"],
+                "content": content,
                 "usage": usage,
                 "duration_ms": duration_ms,
             }
@@ -248,6 +252,9 @@ class OpenRouterClient:
     def _parse_json_response(self, content: str) -> Any:
         """Parse JSON from LLM response, handling markdown code blocks."""
         import re
+
+        if not content or not content.strip():
+            raise ValueError("Empty response content from LLM")
 
         content = content.strip()
         # Extract content inside markdown code blocks if present

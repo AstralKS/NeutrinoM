@@ -178,6 +178,10 @@ jobs:
             # Authenticate with Docker Hub on EC2
             echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
 
+            # Free disk space before pulling on small Free Tier EBS volumes
+            docker image prune -af
+            docker builder prune -af
+
             # Pull latest images
             docker compose pull
 
