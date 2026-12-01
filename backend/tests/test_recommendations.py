@@ -2,7 +2,7 @@
 
 import pytest
 
-from advisor.analysis.recommendations import RecommendationEngine
+from advisor.analysis.analyzers.recommendations import RecommendationEngine
 from advisor.database.models import (
     ArchitecturePattern,
     RiskItem,

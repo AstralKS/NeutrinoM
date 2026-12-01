@@ -2,7 +2,7 @@
 
 import pytest
 
-from advisor.analysis.risk_analyzer import RiskAnalyzer
+from advisor.analysis.analyzers.risk_analyzer import RiskAnalyzer
 from advisor.database.models import TechStackInfo
 
 
