@@ -93,7 +93,7 @@ jobs:
           build-args: |
             VITE_SUPABASE_URL=https://mock.supabase.co
             VITE_SUPABASE_ANON_KEY=mock-anon-key
-            VITE_API_URL=http://localhost:8000
+            VITE_API_URL=/api
           push: false
           tags: neutrino-frontend:ci-test
 
