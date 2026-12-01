@@ -45,7 +45,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PORT=8000
 
 # Copy application source code and migrations
-COPY --chown=neutrino:neutrino pyproject.toml ./
+COPY --chown=neutrino:neutrino pyproject.toml README.md ./
 COPY --chown=neutrino:neutrino src/ ./src/
 COPY --chown=neutrino:neutrino migrations/ ./migrations/
 
