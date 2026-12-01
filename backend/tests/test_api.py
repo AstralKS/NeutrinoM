@@ -78,7 +78,10 @@ class TestAnalyzeEndpoint:
             MockOrchestrator.return_value = mock_orchestrator
 
             mock_repo = MagicMock()
+            mock_repo.count_recent_by_user = AsyncMock(return_value=0)
+            mock_repo.count_recent_global = AsyncMock(return_value=0)
             mock_repo.create = AsyncMock(return_value=mock_record)
+            mock_repo.update = AsyncMock(return_value=mock_record)
             MockRepo.return_value = mock_repo
 
             response = client.post(

@@ -1,6 +1,6 @@
 """Tests for stack detection."""
 
-from advisor.analysis.stack_detector import StackDetector
+from advisor.analysis.detectors.stack_detector import StackDetector
 
 
 def test_detect_languages(sample_file_tree):

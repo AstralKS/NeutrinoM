@@ -250,7 +250,7 @@ class AnalysisRecord(BaseModel):
                 if "timeline" not in row or row["timeline"] is None:
                     row["timeline"] = meta.get("timeline")
                 if "status" not in row or row["status"] is None:
-                    row["status"] = meta.get("status", "completed")
+                    row["status"] = meta.get("status") or "completed"
             except json.JSONDecodeError:
                 pass
 

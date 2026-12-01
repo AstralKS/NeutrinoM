@@ -208,7 +208,7 @@ export function AnalysisView({ result, isDemo = false, onSignInPrompt }: Analysi
                                     }`}
                                 />
                                 <span className="capitalize font-medium text-white">
-                                  {name.replace(/_/g, " ")}
+                                  {name === "analysis_start" ? "Total" : name.replace(/_/g, " ")}
                                 </span>
                               </div>
                               <span className="font-mono text-sm text-zinc-500">
