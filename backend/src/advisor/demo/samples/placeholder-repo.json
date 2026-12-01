@@ -1,0 +1,68 @@
+{
+  "slug": "placeholder-repo",
+  "repo_name": "example/placeholder-repo",
+  "repo_url": "https://github.com/example/placeholder-repo",
+  "description": "Minimal placeholder fixture for schema and endpoint tests. Export real samples with scripts/export_sample.py.",
+  "primary_stack": ["Python", "FastAPI", "React"],
+  "stats": {
+    "overall_health_score": 80,
+    "risk_level": "Low",
+    "tech_debt_estimate_days": 5,
+    "files_analyzed": 12
+  },
+  "generated_at": "2026-01-01T00:00:00Z",
+  "ai_generated_note": "PLACEHOLDER FIXTURE: Minimal schema-valid sample for automated tests. Replace with real exported reports via scripts/export_sample.py.",
+  "is_placeholder": true,
+  "success": true,
+  "analysis_id": null,
+  "message": "Placeholder demo sample loaded successfully",
+  "model_used": "placeholder",
+  "technical_summary": "## Placeholder Technical Summary\n\nThis is a minimal placeholder fixture for `example/placeholder-repo` used to verify the guest demo API and UI schema without invoking any LLM or database.",
+  "executive_summary": "## Placeholder Executive Summary\n\nThis placeholder fixture demonstrates the executive report view for `example/placeholder-repo`. Run `python scripts/export_sample.py <analysis_id> <slug>` to export real pre-analyzed reports.",
+  "executive_stats": {
+    "overall_health_score": 80,
+    "radar_metrics": {
+      "Security": 82,
+      "Scalability": 78,
+      "Maintainability": 80,
+      "Performance": 81,
+      "Modernity": 79
+    },
+    "tech_debt_estimate_days": 5,
+    "risk_level": "Low",
+    "architecture_diagram": "flowchart LR\n  Client[Web Client] --> API[FastAPI Backend]\n  API --> DB[(Database)]",
+    "tldr_strip": {
+      "overall_health": "80/100",
+      "tech_debt_days": "5 days",
+      "risk_level": "Low",
+      "top_opportunity": "Replace placeholder with exported real repository sample"
+    },
+    "sections": [
+      {
+        "title": "Placeholder Overview",
+        "detailed_markdown": "This placeholder section confirms that interleaved executive report sections render cleanly in the Guest Demo view. No real repository was analyzed to produce this fixture.",
+        "associated_stat": {
+          "id": "health",
+          "label": "Health Score",
+          "value": 80,
+          "trend": "Placeholder",
+          "trend_direction": "neutral"
+        }
+      }
+    ]
+  },
+  "timeline": {
+    "total_duration_seconds": 0.0,
+    "phases": {
+      "placeholder": {
+        "status": "completed",
+        "duration_seconds": 0.0
+      }
+    }
+  },
+  "api_call_timings": null,
+  "trend_data": {
+    "tags_searched": ["python", "fastapi", "react"],
+    "context": "Placeholder trend context."
+  }
+}

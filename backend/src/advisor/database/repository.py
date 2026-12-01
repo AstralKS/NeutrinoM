@@ -1,5 +1,6 @@
 """Repository pattern for analysis CRUD operations."""
 
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from supabase import Client
@@ -119,6 +120,29 @@ class AnalysisRepository:
         )
 
         return [AnalysisRecord.from_db_row(row) for row in result.data]
+
+    async def count_recent_by_user(self, user_id: UUID, hours: int = 24) -> int:
+        """Count analyses created by a user within the last ``hours`` hours."""
+        cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+        result = (
+            self._table
+            .select("id", count="exact")
+            .eq("user_id", str(user_id))
+            .gte("created_at", cutoff)
+            .execute()
+        )
+        return result.count if result.count is not None else len(result.data or [])
+
+    async def count_recent_global(self, hours: int = 24) -> int:
+        """Count total analyses created across all users within the last ``hours`` hours."""
+        cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+        result = (
+            self._table
+            .select("id", count="exact")
+            .gte("created_at", cutoff)
+            .execute()
+        )
+        return result.count if result.count is not None else len(result.data or [])
 
     async def delete(self, analysis_id: UUID) -> bool:
         """Delete an analysis record.

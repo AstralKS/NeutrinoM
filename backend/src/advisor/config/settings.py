@@ -81,6 +81,18 @@ class Settings(BaseSettings):
         description="Enable debug mode",
     )
 
+    # Rate Limiting / Cost Protection
+    max_analyses_per_user_per_day: int = Field(
+        default=5,
+        ge=1,
+        description="Maximum live analyses allowed per user in a rolling 24-hour window",
+    )
+    max_analyses_global_per_day: int = Field(
+        default=50,
+        ge=1,
+        description="Maximum total live analyses allowed globally in a rolling 24-hour window",
+    )
+
     @field_validator("supabase_url")
     @classmethod
     def validate_supabase_url(cls, v: str) -> str:
