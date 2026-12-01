@@ -58,6 +58,22 @@ class TestAnalyzeRateLimit:
         )
         assert response.status_code == 401
 
+    def test_invalid_repo_url_rejected_before_pending_record(self, authed_client):
+        mock_repo = MagicMock()
+        mock_repo.create = AsyncMock()
+
+        with (
+            patch("advisor.api.endpoints.get_settings", return_value=_make_settings()),
+            patch("advisor.api.endpoints.get_supabase_client"),
+            patch("advisor.api.endpoints.AnalysisRepository", return_value=mock_repo),
+        ):
+            response = authed_client.post(
+                "/analyze",
+                json={"repo_url": "not-a-valid-github-url"},
+            )
+            assert response.status_code == 400
+            mock_repo.create.assert_not_called()
+
     def test_per_user_daily_limit_returns_429(self, authed_client):
         mock_repo = MagicMock()
         mock_repo.count_recent_by_user = AsyncMock(return_value=5)

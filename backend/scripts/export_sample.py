@@ -32,6 +32,10 @@ async def export_sample(analysis_id: UUID, slug: str, output_dir: Path | None = 
 
     if record is None:
         raise ValueError(f"Analysis {analysis_id} not found in database")
+    if record.status != "completed":
+        raise ValueError(
+            f"Cannot export analysis {analysis_id}: status is '{record.status}', expected 'completed'"
+        )
 
     primary_stack: list[str] = []
     if record.tech_stack:

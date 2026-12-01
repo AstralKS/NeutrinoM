@@ -114,7 +114,8 @@ class AnalysisRepository:
             .execute()
         )
 
-        return [AnalysisRecord.from_db_row(row) for row in result.data]
+        records = [AnalysisRecord.from_db_row(row) for row in result.data]
+        return [r for r in records if r.status == "completed"]
 
     async def list_recent(self, limit: int = 20) -> list[AnalysisRecord]:
         """List recent analysis records.
@@ -133,7 +134,8 @@ class AnalysisRepository:
             .execute()
         )
 
-        return [AnalysisRecord.from_db_row(row) for row in result.data]
+        records = [AnalysisRecord.from_db_row(row) for row in result.data]
+        return [r for r in records if r.status == "completed"]
 
     async def count_recent_by_user(self, user_id: UUID, hours: int = 24) -> int:
         """Count analyses created by a user within the last ``hours`` hours."""

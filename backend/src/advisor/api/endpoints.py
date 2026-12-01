@@ -33,7 +33,7 @@ from advisor.demo import (
     get_demo_sample,
     list_demo_samples,
 )
-from advisor.github.client import GitHubError
+from advisor.github.client import GitHubClient, GitHubError
 from advisor.llm.client import OpenRouterError
 from advisor.reports.generator import generate_pdf
 
@@ -191,6 +191,15 @@ async def analyze_repository(
     global _in_flight_global
     settings = get_settings()
 
+    # Validate repo URL before acquiring slots or counting against daily quota
+    try:
+        owner, repo_slug = GitHubClient.parse_repo_url(request.repo_url)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        ) from e
+
     if user.id in _in_flight_users:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -244,11 +253,10 @@ async def analyze_repository(
         # Count analysis when it STARTS by inserting a "pending" record
         if repo is not None:
             try:
-                repo_name_hint = request.repo_url.rstrip("/").split("github.com/")[-1]
                 pending_draft = AnalysisRecord(
                     user_id=UUID(user.id),
                     repo_url=request.repo_url,
-                    repo_name=repo_name_hint,
+                    repo_name=f"{owner}/{repo_slug}",
                     model_used="pending",
                     tech_stack=TechStackInfo(),
                     technical_summary="",

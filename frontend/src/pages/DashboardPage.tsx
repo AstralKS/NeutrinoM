@@ -47,10 +47,15 @@ export function DashboardPage() {
       const status = err.response?.status;
       const backendMessage = err.response?.data?.detail;
       if (status === 429) {
-        setRateLimited(true);
+        const isInFlight =
+          typeof backendMessage === "string" &&
+          backendMessage.toLowerCase().includes("already have an analysis in progress");
+        setRateLimited(!isInFlight);
         setError(
           backendMessage ||
-            "Daily analysis limit reached. Try the live guest demo while your quota resets."
+            (isInFlight
+              ? "An analysis is already running. Please wait for it to finish."
+              : "Daily analysis limit reached. Try the live guest demo while your quota resets.")
         );
       } else {
         setError(backendMessage || err.message || "An error occurred during analysis.");
