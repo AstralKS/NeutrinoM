@@ -1,7 +1,6 @@
 """Tests for cluster labeling — membership-shift detection."""
 
-import pytest
-from trend_engine.batch.labeling import should_relabel, get_representative_chunks
+from trend_engine.batch.labeling import get_representative_chunks, should_relabel
 
 
 class TestMembershipShiftDetection:

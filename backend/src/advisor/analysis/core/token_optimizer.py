@@ -80,7 +80,7 @@ STRIP_IMPORT_PATTERNS = [
     r"^import\s+\w+\s*$",
     r"^from\s+\w+\s+import\s+.+$",
     r"^from\s+\.\w*\s+import\s+.+$",
-    # JavaScript/TypeScript - strip ALL imports  
+    # JavaScript/TypeScript - strip ALL imports
     r"^import\s+.+from\s+['\"].+['\"];?\s*$",
     r"^import\s+['\"].+['\"];?\s*$",
     r"^import\s+\{[^}]+\}\s+from\s+['\"].+['\"];?\s*$",
@@ -218,7 +218,7 @@ class TokenOptimizer:
         return optimized, stats
 
     def _prioritize_files(
-        self, 
+        self,
         file_contents: dict[str, str],
     ) -> list[tuple[str, str]]:
         """Sort files by importance."""
@@ -312,7 +312,7 @@ class TokenOptimizer:
         # Keep first 60% (definitions) and last 20% (logic)
         keep_start = int(self.max_file_chars * 0.6)
         keep_end = int(self.max_file_chars * 0.2)
-        
+
         return content[:keep_start] + "\n[...truncated...]\n" + content[-keep_end:]
 
 

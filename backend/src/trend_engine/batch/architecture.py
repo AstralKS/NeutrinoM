@@ -10,8 +10,6 @@ import json
 import logging
 from typing import Any
 
-import httpx
-
 from trend_engine.config import TrendEngineSettings, get_settings
 from trend_engine.db.client import get_http_client
 

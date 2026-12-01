@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections import OrderedDict
-from typing import Any
 
 import httpx
 
@@ -77,7 +76,7 @@ class Embedder:
                 all_new.extend(embeddings)
 
             # Store results and update cache
-            for idx, emb in zip(uncached_indices, all_new):
+            for idx, emb in zip(uncached_indices, all_new, strict=False):
                 results[idx] = emb
                 key = _cache_key(texts[idx])
                 _EMBED_CACHE[key] = emb

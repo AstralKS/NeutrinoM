@@ -16,7 +16,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from advisor.database.models import ExecutiveStats
+
 from advisor.analysis.core.chunk_prompts import (
     build_backend_prompt,
     build_combined_frontend_infra_prompt,
@@ -24,7 +24,8 @@ from advisor.analysis.core.chunk_prompts import (
     extract_signatures,
 )
 from advisor.analysis.core.report_agent import ReportAgent
-from advisor.analysis.core.token_optimizer import TokenOptimizer, CompressionStats
+from advisor.analysis.core.token_optimizer import CompressionStats, TokenOptimizer
+from advisor.database.models import ExecutiveStats
 from advisor.llm.client import OpenRouterClient
 
 logger = logging.getLogger(__name__)

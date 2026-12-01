@@ -7,7 +7,7 @@ data for cluster tech tags. Runs on same cadence as labeling.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from trend_engine.config import TrendEngineSettings, get_settings
@@ -53,7 +53,7 @@ Return ONLY a valid JSON object:
   "market_penetration": "estimated developer usage percentage with source, e.g. '61% of surveyed developers (Stack Overflow 2024)'",
   "community_health_score": 0.0 to 1.0,
   "data_sources": ["list of data sources used"],
-  "scraped_at": "{datetime.now(timezone.utc).isoformat()}"
+  "scraped_at": "{datetime.now(UTC).isoformat()}"
 }}"""
 
         resp = await client.post(

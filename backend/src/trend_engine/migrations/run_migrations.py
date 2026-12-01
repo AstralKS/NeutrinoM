@@ -49,9 +49,9 @@ async def run_migrations() -> None:
                     print(f"  ERROR ({resp2.status_code}): {resp2.text}")
                     sys.exit(1)
                 else:
-                    print(f"  OK via /pg endpoint")
+                    print("  OK via /pg endpoint")
             else:
-                print(f"  OK")
+                print("  OK")
 
     print("\nAll migrations applied successfully.")
 

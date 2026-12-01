@@ -9,21 +9,20 @@ GET  /health         — health check
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from trend_engine.api.auth import verify_api_key
 from trend_engine.batch.enrichment import generate_business_signals
-from trend_engine.config import get_settings
 from trend_engine.db.repository import TrendRepository
 from trend_engine.ingestion.embedder import Embedder
 from trend_engine.models import (
+    BusinessSignals,
     ExecutiveView,
     GrowthMetrics,
     MarketStats,
-    BusinessSignals,
     SimilarQueryRequest,
     SimilarResult,
     SourceBreakdown,
@@ -86,7 +85,7 @@ async def query_similar(request: SimilarQueryRequest):
                 chunk_text=r.get("chunk_text", ""),
                 document_id=r.get("document_id", ""),
                 source_name=r.get("source_name", ""),
-                published_at=r.get("published_at", datetime.now(timezone.utc)),
+                published_at=r.get("published_at", datetime.now(UTC)),
                 cluster_id=cluster_info.get("cluster_id"),
                 cluster_label=cluster_info.get("cluster_label"),
                 cluster_trend_score=cluster_info.get("cluster_trend_score"),
@@ -139,7 +138,7 @@ async def get_trends(
                 credibility_score=c.get("credibility_score", 0.0),
                 source_diversity_score=c.get("source_diversity_score", 0.0),
                 representative_snippets=snippets,
-                last_updated=c.get("last_updated", datetime.now(timezone.utc)),
+                last_updated=c.get("last_updated", datetime.now(UTC)),
             )
         )
 
@@ -211,7 +210,7 @@ def _build_technical_view(
                 TopDocument(
                     title=title,
                     url=None,  # URL not stored in chunks
-                    published_at=m.get("published_at", datetime.now(timezone.utc)),
+                    published_at=m.get("published_at", datetime.now(UTC)),
                 )
             )
             if len(top_docs) >= 10:

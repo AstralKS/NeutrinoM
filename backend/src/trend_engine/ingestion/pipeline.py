@@ -18,17 +18,18 @@ Step 6 BEFORE step 10 is a hard constraint.
 
 from __future__ import annotations
 
-import asyncio
 import logging
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
 
-from trend_engine.config import get_settings
 from trend_engine.db.repository import TrendRepository
 from trend_engine.ingestion.chunker import chunk_text
 from trend_engine.ingestion.embedder import Embedder
 from trend_engine.ingestion.fetcher import Fetcher
-from trend_engine.ingestion.parser import compute_content_hash, extract_published_date, parse_html
+from trend_engine.ingestion.parser import (
+    compute_content_hash,
+    extract_published_date,
+    parse_html,
+)
 from trend_engine.ingestion.sources import load_sources
 from trend_engine.models import SourceConfig
 
@@ -115,7 +116,7 @@ class IngestionPipeline:
             return "failed"
 
         # Step 4: Extract metadata
-        pub_date = published_at or extract_published_date(html) or datetime.now(timezone.utc)
+        pub_date = published_at or extract_published_date(html) or datetime.now(UTC)
 
         # Step 5: Compute content hash
         content_hash = compute_content_hash(clean_text)
@@ -161,7 +162,7 @@ class IngestionPipeline:
                 "chunk_text": chunk_text_val,
                 "embedding": embedding,
             }
-            for chunk_text_val, embedding in zip(chunks, embeddings)
+            for chunk_text_val, embedding in zip(chunks, embeddings, strict=False)
         ]
 
         try:
@@ -193,7 +194,7 @@ class IngestionPipeline:
             return "failed"
 
         content_hash = compute_content_hash(clean_text)
-        pub_date = published_at or datetime.now(timezone.utc)
+        pub_date = published_at or datetime.now(UTC)
 
         doc_data = {
             "title": title,
@@ -227,7 +228,7 @@ class IngestionPipeline:
                 "chunk_text": ct,
                 "embedding": emb,
             }
-            for ct, emb in zip(chunks, embeddings)
+            for ct, emb in zip(chunks, embeddings, strict=False)
         ]
 
         await self._repo.insert_chunks(chunk_rows)

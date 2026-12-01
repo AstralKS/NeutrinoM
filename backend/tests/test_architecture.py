@@ -2,7 +2,7 @@
 
 import pytest
 
-from advisor.analysis.architecture import ArchitectureAnalyzer
+from advisor.analysis.analyzers.architecture import ArchitectureAnalyzer
 
 
 class TestArchitectureAnalyzer:

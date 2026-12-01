@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-
 # ── Real-time Search Models ─────────────────────────────────────────
 
 
-class SearchQueryType(str, Enum):
+class SearchQueryType(StrEnum):
     """Type of focused sub-query."""
 
     RELEASE = "release"
@@ -31,7 +30,7 @@ class SearchQuery(BaseModel):
     source_hint: str = ""
 
 
-class SourceType(str, Enum):
+class SourceType(StrEnum):
     """Origin of a search result."""
 
     SERPER = "serper"
@@ -52,7 +51,7 @@ class SearchResult(BaseModel):
     raw_data: dict = Field(default_factory=dict)
 
 
-class SignalType(str, Enum):
+class SignalType(StrEnum):
     """Type of extracted signal."""
 
     VERSION = "version"

@@ -1,7 +1,8 @@
 """Tests for the text chunker — boundary conditions and sentence awareness."""
 
+from unittest.mock import patch
+
 import pytest
-from unittest.mock import patch, MagicMock
 
 
 class MockSettings:

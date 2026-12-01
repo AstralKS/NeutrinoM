@@ -5,10 +5,9 @@ All formulas match the spec exactly. All parameters come from config.
 
 from __future__ import annotations
 
-import math
 import logging
-from collections import Counter
-from datetime import datetime, timezone
+import math
+from datetime import UTC, datetime
 from typing import Any
 
 from trend_engine.config import TrendEngineSettings, get_settings
@@ -32,7 +31,7 @@ def compute_temporal_metrics(
         source_diversity_score, cluster_size
     """
     cfg = settings or get_settings()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     decay_lambda = cfg.decay_lambda
 
     # Deduplicate by document_id to avoid counting chunks from same doc
@@ -70,7 +69,7 @@ def compute_temporal_metrics(
     credibility_score = sum(weights) / max(len(weights), 1)
 
     # Source diversity = unique_source_count / log(cluster_size + 1)
-    unique_sources = len(set(doc.get("source_name", "") for doc in docs))
+    unique_sources = len({doc.get("source_name", "") for doc in docs})
     cluster_size = len(member_data)  # chunk count, not doc count
     source_diversity = unique_sources / math.log(cluster_size + 1)
 
@@ -102,7 +101,7 @@ def _parse_datetime(val: Any) -> datetime:
     """Parse various datetime formats into timezone-aware datetime."""
     if isinstance(val, datetime):
         if val.tzinfo is None:
-            return val.replace(tzinfo=timezone.utc)
+            return val.replace(tzinfo=UTC)
         return val
     if isinstance(val, str):
         val = val.replace("Z", "+00:00")
@@ -110,4 +109,4 @@ def _parse_datetime(val: Any) -> datetime:
             return datetime.fromisoformat(val)
         except ValueError:
             pass
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)

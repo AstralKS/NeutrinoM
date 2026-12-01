@@ -10,7 +10,6 @@ to avoid slowing down cold starts for non-batch code paths.
 from __future__ import annotations
 
 import logging
-import math
 from collections import Counter
 from typing import Any
 
@@ -89,7 +88,7 @@ def cluster_embeddings(
     logger.info(
         f"HDBSCAN found {len(clusters_raw)} raw clusters "
         f"from {len(chunk_data)} chunks "
-        f"({sum(1 for l in labels if l == -1)} noise points)"
+        f"({sum(1 for label in labels if label == -1)} noise points)"
     )
 
     # Apply rejection filters

@@ -3,9 +3,10 @@
 Frontend interface for repository analysis with download support.
 """
 
+from datetime import datetime
+
 import httpx
 import streamlit as st
-from datetime import datetime
 
 # Configuration
 API_BASE_URL = "http://127.0.0.1:8000"
@@ -57,7 +58,7 @@ def main():
         try:
             # Debug connection info
             st.caption(f"Connecting to: `{API_BASE_URL}`")
-            
+
             with httpx.Client(timeout=30.0) as client:
                 response = client.get(f"{API_BASE_URL}/health")
                 if response.status_code == 200:
@@ -125,7 +126,7 @@ def run_analysis(repo_url: str, access_token: str | None):
         try:
             # Debug connection info
             st.caption(f"Posting to: `{API_BASE_URL}/analyze`")
-            
+
             # Increased timeout for deep analysis with free LLMs
             with httpx.Client(timeout=1200.0) as client:
                 response = client.post(
@@ -174,7 +175,7 @@ def display_results(result: dict):
         st.subheader("Technical Summary")
         technical_summary = result.get("technical_summary", "No summary available")
         st.markdown(technical_summary)
-        
+
         st.download_button(
             label="📥 Download Technical Report",
             data=generate_markdown_report(result, "technical"),
@@ -187,7 +188,7 @@ def display_results(result: dict):
         st.subheader("Executive Summary")
         executive_summary = result.get("executive_summary", "No summary available")
         st.markdown(executive_summary)
-        
+
         st.download_button(
             label="📥 Download Executive Report",
             data=generate_markdown_report(result, "executive"),
@@ -277,14 +278,14 @@ def generate_markdown_report(result: dict, report_type: str) -> str:
     """Generate a downloadable markdown report."""
     repo_url = result.get("repo_url", "Unknown Repository")
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    
+
     if report_type == "technical":
         summary = result.get("technical_summary", "No summary available")
         title = "Technical Analysis Report"
     else:
         summary = result.get("executive_summary", "No summary available")
         title = "Executive Intelligence Brief"
-    
+
     report = f"""# {title}
 
 **Repository:** {repo_url}

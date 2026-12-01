@@ -16,8 +16,7 @@ from typing import Any
 import markdown
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
@@ -169,7 +168,7 @@ def _make_table_flowable(rows: list[list[str]], styles: Any) -> Table:
         return Table([[""]])
     # Each cell can be a string; ReportLab will wrap. Use Paragraph for long text.
     data = []
-    for r, row in enumerate(rows):
+    for _r, row in enumerate(rows):
         data_row = []
         for cell_text in row:
             text = _escape_reportlab(_strip_html_to_plain(cell_text) or cell_text)

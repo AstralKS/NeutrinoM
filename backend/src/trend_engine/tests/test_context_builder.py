@@ -1,11 +1,10 @@
 """Tests for TrendContextBuilder — mocked API calls, contract validation."""
 
-import pytest
 import json
-from datetime import datetime, timezone
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import httpx
+import pytest
 
 
 class TestTrendContextBuilder:
@@ -105,7 +104,7 @@ class TestTrendContextBuilder:
             return resp
 
         def mock_get(*args, **kwargs):
-            url = args[0] if args else kwargs.get("url", "")
+            args[0] if args else kwargs.get("url", "")
             params = kwargs.get("params", {})
             resp = MagicMock()
             resp.status_code = 200

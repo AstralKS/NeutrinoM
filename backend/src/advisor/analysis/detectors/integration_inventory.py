@@ -7,9 +7,8 @@ Scans codebase to detect:
 - Monitoring and analytics tools
 """
 
-import re
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from advisor.database.models import TechStackInfo
 
@@ -272,7 +271,7 @@ class IntegrationInventory:
         integrations: list[Integration] = []
         all_content = " ".join(file_contents.values()).lower()
 
-        for integration_id, config in INTEGRATIONS.items():
+        for _integration_id, config in INTEGRATIONS.items():
             for pattern in config["patterns"]:
                 if pattern.lower() in all_content:
                     # Find which file contains this integration

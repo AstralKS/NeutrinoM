@@ -9,13 +9,11 @@ import json
 import logging
 import os
 import re
-from collections import defaultdict
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from advisor.database.models import TechStackInfo
-
 
 logger = logging.getLogger(__name__)
 
@@ -200,9 +198,8 @@ class DeepArchitectureAnalyzer:
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         imports.append(alias.name)
-                elif isinstance(node, ast.ImportFrom):
-                    if node.module:
-                        imports.append(node.module)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    imports.append(node.module)
 
         except SyntaxError as e:
             logger.debug(f"Failed to parse Python file: {e}")
@@ -561,20 +558,22 @@ Return your analysis as a JSON object."""
         """Find application entry points (not imported by others)."""
         entry_points = []
         for path, node in graph.items():
-            if not node.imported_by:
-                if any(k in path.lower() for k in ["main", "index", "app", "server", "__init__"]):
-                    entry_points.append(path)
-                    node.is_entry_point = True
+            if not node.imported_by and any(
+                k in path.lower() for k in ["main", "index", "app", "server", "__init__"]
+                ):
+                entry_points.append(path)
+                node.is_entry_point = True
         return entry_points
 
     def _find_shared_utilities(self, graph: dict[str, DependencyNode]) -> list[str]:
         """Find utility modules imported by many files."""
         utilities = []
         for path, node in graph.items():
-            if len(node.imported_by) >= 3:
-                if any(k in path.lower() for k in ["util", "helper", "common", "lib", "shared"]):
-                    utilities.append(path)
-                    node.is_utility = True
+            if len(node.imported_by) >= 3 and any(
+                k in path.lower() for k in ["util", "helper", "common", "lib", "shared"]
+            ):
+                utilities.append(path)
+                node.is_utility = True
         return utilities
 
     def _find_circular_deps(
