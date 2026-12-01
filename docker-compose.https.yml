@@ -1,0 +1,32 @@
+# ==============================================================================
+# HTTPS Override with Caddy (Automatic Let's Encrypt)
+# Usage:
+#   DOMAIN=neutrino.example.com docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+# ==============================================================================
+
+services:
+  frontend:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: neutrino-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env or environment before enabling HTTPS}
+    command: caddy reverse-proxy --from ${DOMAIN} --to frontend:8080
+    depends_on:
+      frontend:
+        condition: service_healthy
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - neutrino-network
+
+volumes:
+  caddy_data:
+  caddy_config:

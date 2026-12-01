@@ -150,6 +150,22 @@ npm run lint
 
 ---
 
+## HTTPS with Caddy
+
+To serve Neutrino over HTTPS with automatic Let's Encrypt certificates:
+
+1. Point your domain's `A` record to your server's public IP and ensure ports `80` and `443` are open.
+2. Set `DOMAIN=your-domain.com` in `.env` (and include `https://your-domain.com` in `ALLOWED_ORIGINS`).
+3. Start the stack with the Caddy override file:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+```
+
+Caddy terminates TLS on port `443`, persists certificates in the `caddy_data` and `caddy_config` Docker volumes, and proxies traffic to `frontend:8080`.
+
+---
+
 ## License
 
 MIT
