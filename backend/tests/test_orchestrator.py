@@ -8,7 +8,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from advisor.analysis.core.deep_review import DeepReviewResult
-from advisor.analysis.orchestrator import AnalysisOrchestrator
+from advisor.analysis.core.orchestrator import AnalysisOrchestrator
 from advisor.database.models import TechStackInfo, ExecutiveStats
 
 

@@ -245,10 +245,11 @@ async def analyze_repository(
         except HTTPException:
             raise
         except Exception as quota_err:
-            if _is_missing_table_error(quota_err):
-                logger.warning("Database table not found - skipping quota check")
-            else:
-                logger.warning(f"Quota check failed (non-fatal): {quota_err}")
+            logger.error(f"Quota check failed (failing closed): {quota_err}")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Service temporarily unavailable. Please try again shortly.",
+            ) from quota_err
 
         # Count analysis when it STARTS by inserting a "pending" record
         if repo is not None:

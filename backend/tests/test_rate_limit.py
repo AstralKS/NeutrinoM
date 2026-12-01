@@ -224,6 +224,55 @@ class TestAnalyzeRateLimit:
             assert FAKE_USER_ID not in endpoints_mod._in_flight_users
             assert endpoints_mod._in_flight_global == 0
 
+    def test_quota_check_fails_closed_with_503_and_recovers(self, authed_client):
+        completed_record = AnalysisRecord(
+            id=uuid4(),
+            repo_url="https://github.com/example/repo",
+            repo_name="example/repo",
+            model_used="test-model",
+            tech_stack=TechStackInfo(languages=["Python"]),
+            technical_summary="Tech",
+            executive_summary="Exec",
+            status="completed",
+        )
+
+        mock_repo = MagicMock()
+        mock_repo.count_recent_by_user = AsyncMock(side_effect=RuntimeError("DB connection refused"))
+        mock_repo.count_recent_global = AsyncMock(return_value=0)
+        mock_repo.create = AsyncMock(return_value=completed_record)
+        mock_repo.update = AsyncMock(return_value=completed_record)
+
+        mock_orch_instance = MagicMock()
+        mock_orch_instance.analyze = AsyncMock(return_value=completed_record)
+
+        with (
+            patch("advisor.api.endpoints.get_settings", return_value=_make_settings()),
+            patch("advisor.api.endpoints.get_supabase_client"),
+            patch("advisor.api.endpoints.AnalysisRepository", return_value=mock_repo),
+            patch("advisor.api.endpoints.AnalysisOrchestrator", return_value=mock_orch_instance) as mock_orch_cls,
+        ):
+            # (a) DB failure -> 503, no orchestrator, no pending record, slots released
+            resp = authed_client.post(
+                "/analyze",
+                json={"repo_url": "https://github.com/example/repo"},
+            )
+            assert resp.status_code == 503
+            assert resp.json()["detail"] == "Service temporarily unavailable. Please try again shortly."
+            mock_orch_cls.assert_not_called()
+            mock_repo.create.assert_not_called()
+            assert FAKE_USER_ID not in endpoints_mod._in_flight_users
+            assert endpoints_mod._in_flight_global == 0
+
+            # (b) Subsequent normal request succeeds when DB recovers
+            mock_repo.count_recent_by_user = AsyncMock(return_value=0)
+            resp2 = authed_client.post(
+                "/analyze",
+                json={"repo_url": "https://github.com/example/repo"},
+            )
+            assert resp2.status_code == 202
+            assert FAKE_USER_ID not in endpoints_mod._in_flight_users
+            assert endpoints_mod._in_flight_global == 0
+
     async def test_per_user_parallel_request_returns_429_and_releases_slot(self):
         started = asyncio.Event()
         release = asyncio.Event()
