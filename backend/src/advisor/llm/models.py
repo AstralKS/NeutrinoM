@@ -46,19 +46,6 @@ AVAILABLE_MODELS: list[ModelInfo] = [
         priority=0,
     ),
     ModelInfo(
-        id="google/gemini-2.0-flash-001",
-        name="Gemini 2.0 Flash",
-        context_length=1000000,
-        capabilities=[
-            ModelCapability.ANALYSIS,
-            ModelCapability.CODING,
-            ModelCapability.REASONING,
-            ModelCapability.SUMMARIZATION,
-        ],
-        is_free=False,
-        priority=1,
-    ),
-    ModelInfo(
         id="openai/gpt-4o-mini",
         name="GPT-4o Mini",
         context_length=128000,
@@ -69,7 +56,7 @@ AVAILABLE_MODELS: list[ModelInfo] = [
             ModelCapability.SUMMARIZATION,
         ],
         is_free=False,
-        priority=2,
+        priority=1,
     ),
 ]
 

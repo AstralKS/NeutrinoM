@@ -26,7 +26,7 @@ from advisor.analysis.core.chunk_prompts import (
 from advisor.analysis.core.report_agent import ReportAgent
 from advisor.analysis.core.token_optimizer import CompressionStats, TokenOptimizer
 from advisor.database.models import ExecutiveStats
-from advisor.llm.client import OpenRouterClient
+from advisor.llm.client import OpenRouterClient, OpenRouterError
 
 logger = logging.getLogger(__name__)
 
@@ -136,10 +136,11 @@ class DeepReviewOrchestrator:
             )
             all_files = list(fe_sigs) + list(infra_sigs)
 
-            results = await asyncio.gather(
-                self._analyze_chunk("backend", backend_prompt, list(backend)),
-                self._analyze_chunk("frontend+infra", combined_prompt, all_files),
-                return_exceptions=True,
+            results = await self._gather_chunks(
+                [
+                    self._analyze_chunk("backend", backend_prompt, list(backend)),
+                    self._analyze_chunk("frontend+infra", combined_prompt, all_files),
+                ]
             )
             t_end = datetime.now(UTC).isoformat()
 
@@ -158,20 +159,21 @@ class DeepReviewOrchestrator:
                 completed_at=t_end,
             )
         else:
-            # SEPARATE: 3 AI calls
-            results = await asyncio.gather(
-                self._analyze_chunk("backend", backend_prompt, list(backend)),
-                self._analyze_chunk(
-                    "frontend",
-                    build_lightweight_prompt("frontend", fe_sigs, repo_name),
-                    list(fe_sigs),
-                ),
-                self._analyze_chunk(
-                    "infrastructure",
-                    build_lightweight_prompt("infrastructure", infra_sigs, repo_name),
-                    list(infra_sigs),
-                ),
-                return_exceptions=True,
+            # SEPARATE: 3 AI calls — cancel siblings immediately if OpenRouterError occurs
+            results = await self._gather_chunks(
+                [
+                    self._analyze_chunk("backend", backend_prompt, list(backend)),
+                    self._analyze_chunk(
+                        "frontend",
+                        build_lightweight_prompt("frontend", fe_sigs, repo_name),
+                        list(fe_sigs),
+                    ),
+                    self._analyze_chunk(
+                        "infrastructure",
+                        build_lightweight_prompt("infrastructure", infra_sigs, repo_name),
+                        list(infra_sigs),
+                    ),
+                ]
             )
             t_end = datetime.now(UTC).isoformat()
 
@@ -242,6 +244,18 @@ class DeepReviewOrchestrator:
 
     # ── AI Calls ───────────────────────────────────────────────────
 
+    async def _gather_chunks(self, coros: list[Any]) -> list[ChunkAnalysis]:
+        """Run chunk tasks concurrently, cancelling siblings immediately on failure."""
+        tasks = [asyncio.create_task(c) for c in coros]
+        try:
+            return list(await asyncio.gather(*tasks))
+        except BaseException:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+
     def _safe_result(
         self, result: Any, name: str, t_start: str, t_end: str,
     ) -> ChunkAnalysis:
@@ -290,6 +304,8 @@ class DeepReviewOrchestrator:
                 chunk_name=chunk_name, files_analyzed=files,
                 token_count=token_est, findings=result["content"],
             )
+        except OpenRouterError:
+            raise
         except Exception as e:
             logger.error(f"Error analyzing {chunk_name}: {e}")
             return ChunkAnalysis(

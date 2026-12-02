@@ -18,13 +18,26 @@ logger = logging.getLogger(__name__)
 
 OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
+# Models that returned 404 (gone) — skipped for the remainder of the process lifetime
+_UNAVAILABLE_MODELS: set[str] = set()
+
+_CREDITS_LOW_MESSAGE = "AI provider credits are too low for this request."
+
 
 class OpenRouterError(Exception):
     """Error from OpenRouter API."""
 
-    def __init__(self, message: str, status_code: int | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        status_code: int | None = None,
+        is_fatal: bool = False,
+        error_code: str = "provider_unavailable",
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.is_fatal = is_fatal
+        self.error_code = error_code
 
 
 class OpenRouterClient:
@@ -110,8 +123,12 @@ class OpenRouterClient:
                 or AvailableModels.get_default().id
             )
 
+        fallback_order = (
+            self._settings.openrouter_fallback_model_list
+            or AvailableModels.get_fallback_order()
+        )
         models_to_try = [model_id] + [
-            m for m in AvailableModels.get_fallback_order() if m != model_id
+            m for m in fallback_order if m != model_id
         ]
 
         # Estimate tokens for context-length guard
@@ -121,6 +138,11 @@ class OpenRouterClient:
         errors = []
 
         for model in models_to_try:
+            if model in _UNAVAILABLE_MODELS:
+                logger.info(f"Skipping unavailable model {model} (cached 404)")
+                errors.append(f"{model}: Skipped — previously returned 404")
+                continue
+
             # Context-length guard: skip models that can't fit this prompt
             model_info = AvailableModels.get_by_id(model)
             if model_info and model_info.context_length < estimated_tokens:
@@ -159,21 +181,49 @@ class OpenRouterClient:
 
                 except OpenRouterError as e:
                     errors.append(f"{model}: {e}")
-                    if e.status_code == 429 or e.status_code == 401:
-                        # Rate limit or auth error - try next key
+                    logger.warning(
+                        f"OpenRouter error on model={model} status={e.status_code}"
+                    )
+                    if e.status_code == 402:
+                        # Insufficient credits — fatal immediately across all models
+                        raise OpenRouterError(
+                            _CREDITS_LOW_MESSAGE,
+                            status_code=402,
+                            is_fatal=True,
+                            error_code="provider_unavailable",
+                        ) from e
+                    if e.status_code in (401, 403):
+                        # Auth error: rotate key on 401 if available, otherwise fatal
+                        if e.status_code == 401 and self._rotate_key():
+                            continue
+                        raise OpenRouterError(
+                            f"AI provider authentication failed (HTTP {e.status_code}).",
+                            status_code=e.status_code,
+                            is_fatal=True,
+                            error_code="provider_unavailable",
+                        ) from e
+                    if e.status_code == 404:
+                        _UNAVAILABLE_MODELS.add(model)
+                        logger.warning(
+                            f"Model {model} returned 404; skipping for process lifetime"
+                        )
+                        break
+                    if e.status_code == 429:
                         if not self._rotate_key():
-                            break  # No more keys, try next model
-                    else:
-                        break  # Other error, try next model
+                            break
+                        continue
+                    break  # Empty content or other error — try next model
 
                 except Exception as e:
                     errors.append(f"{model}: {e}")
-                    logger.warning(f"Error with model {model}: {e}")
+                    logger.warning(f"Error with model={model}: {type(e).__name__}")
                     break
 
         error_details = "\n".join(errors)
         raise OpenRouterError(
-            f"All models and keys exhausted. Errors:\n{error_details}"
+            f"All models and keys exhausted. Errors:\n{error_details}",
+            status_code=502,
+            error_code="provider_unavailable",
         )
 
     async def _make_request(
@@ -206,7 +256,7 @@ class OpenRouterClient:
 
         client = self._get_http_client()
 
-        max_retries = 4
+        max_retries = 2
         for attempt in range(max_retries):
             start_time = time.perf_counter()
             response = await client.post(
@@ -217,21 +267,34 @@ class OpenRouterClient:
             duration_ms = round((time.perf_counter() - start_time) * 1000)
 
             if response.status_code == 429 and attempt < max_retries - 1:
-                wait_time = 8 * (attempt + 1)
-                logger.warning(f"Rate limited on {model} (attempt {attempt+1}/{max_retries}). Retrying in {wait_time}s...")
+                wait_time = 8
+                logger.warning(
+                    f"Rate limited on model={model} status=429 (attempt {attempt+1}/{max_retries}). Retrying in {wait_time}s..."
+                )
                 await asyncio.sleep(wait_time)
                 continue
 
             if response.status_code != 200:
+                msg = (
+                    _CREDITS_LOW_MESSAGE
+                    if response.status_code == 402
+                    else f"API error (status={response.status_code})"
+                )
                 raise OpenRouterError(
-                    f"API error: {response.text}",
+                    msg,
                     status_code=response.status_code,
+                    is_fatal=response.status_code in (402, 403),
                 )
 
             data = response.json()
 
             if "error" in data:
-                raise OpenRouterError(f"API error: {data['error']}")
+                err_obj = data["error"]
+                err_code = err_obj.get("code") if isinstance(err_obj, dict) else None
+                raise OpenRouterError(
+                    f"API error: {err_obj}",
+                    status_code=err_code if isinstance(err_code, int) else None,
+                )
 
             # Track usage
             usage = data.get("usage", {})
@@ -244,6 +307,12 @@ class OpenRouterClient:
 
             content = data["choices"][0]["message"].get("content")
             if not content or not content.strip():
+                if attempt < max_retries - 1:
+                    logger.warning(
+                        f"Empty content on model={model} (attempt {attempt+1}/{max_retries}). Retrying in 2s..."
+                    )
+                    await asyncio.sleep(2)
+                    continue
                 raise OpenRouterError(f"Model {model} returned empty content")
 
             return {
