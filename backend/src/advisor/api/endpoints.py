@@ -6,14 +6,14 @@ Main API layer for the AI Development Advisor.
 import asyncio
 import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 from uuid import UUID
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from advisor.analysis import AnalysisOrchestrator
@@ -35,14 +35,43 @@ from advisor.demo import (
 )
 from advisor.github.client import GitHubClient, GitHubError
 from advisor.llm.client import OpenRouterError
+from advisor.llm.models import AvailableModels
 from advisor.reports.generator import generate_pdf
 
 logger = logging.getLogger(__name__)
 
 
+async def _verify_openrouter_models(
+    base_url: str, configured_models: list[str]
+) -> None:
+    """Background task: verify configured model IDs against OpenRouter /models."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"{base_url.rstrip('/')}/models")
+            if resp.status_code != 200:
+                logger.warning(
+                    f"OpenRouter /models startup check returned status={resp.status_code}"
+                )
+                return
+            payload = resp.json()
+            catalog_ids = {
+                item.get("id")
+                for item in payload.get("data", [])
+                if isinstance(item, dict) and item.get("id")
+            }
+            for model_id in configured_models:
+                if model_id not in catalog_ids:
+                    logger.warning(
+                        f"Configured OpenRouter model '{model_id}' not found in /models catalog"
+                    )
+    except Exception as e:
+        logger.debug(f"Skipped OpenRouter /models startup check ({type(e).__name__})")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan handler for startup/shutdown."""
+    model_check_task: asyncio.Task | None = None
     # Startup
     logger.info("Starting AI Development Advisor API")
     try:
@@ -76,6 +105,21 @@ async def lifespan(app: FastAPI):
         settings = get_settings()
         logger.info(f"Loaded settings for {settings.app_name}")
 
+        default_model = (
+            settings.openrouter_default_model or AvailableModels.get_default().id
+        )
+        fallback_models = (
+            settings.openrouter_fallback_model_list
+            or AvailableModels.get_fallback_order()
+        )
+        configured_models = [default_model] + [
+            m for m in fallback_models if m != default_model
+        ]
+        logger.info(f"Configured OpenRouter models: {configured_models}")
+        model_check_task = asyncio.create_task(
+            _verify_openrouter_models(settings.openrouter_base_url, configured_models)
+        )
+
         demo_samples = list_demo_samples()
         logger.info(f"Validated {len(demo_samples)} guest demo sample(s)")
     except Exception as e:
@@ -85,6 +129,8 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
+    if model_check_task is not None and not model_check_task.done():
+        model_check_task.cancel()
     logger.info("Shutting down API")
 
 
@@ -275,17 +321,49 @@ async def analyze_repository(
             github_token=request.access_token,
         )
 
-        # Run analysis
-        try:
-            result = await orchestrator.analyze(request.repo_url)
-        except Exception as run_err:
+        raw_timeout = getattr(settings, "analysis_timeout_seconds", 900)
+        timeout_seconds = (
+            raw_timeout if isinstance(raw_timeout, (int, float)) and raw_timeout > 0 else 900
+        )
+
+        async def _mark_pending(status_value: str, summary: str) -> None:
             if repo is not None and pending_record is not None and pending_record.id is not None:
                 try:
-                    pending_record.status = "failed"
-                    pending_record.technical_summary = f"Analysis failed: {run_err}"
+                    pending_record.status = status_value
+                    pending_record.technical_summary = summary
                     await repo.update(pending_record.id, pending_record)
                 except Exception as update_err:
-                    logger.warning(f"Failed to mark pending record as failed: {update_err}")
+                    logger.warning(f"Failed to mark pending record as {status_value}: {update_err}")
+
+        # Run analysis within wall-clock budget
+        try:
+            result = await asyncio.wait_for(
+                orchestrator.analyze(request.repo_url),
+                timeout=timeout_seconds,
+            )
+        except asyncio.CancelledError:
+            with suppress(BaseException):
+                await asyncio.shield(
+                    _mark_pending("failed_provider", "Analysis cancelled.")
+                )
+            raise
+        except TimeoutError:
+            await _mark_pending(
+                "failed_provider",
+                f"Analysis exceeded the {timeout_seconds}s wall-clock budget.",
+            )
+            return JSONResponse(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                content={
+                    "detail": f"Analysis exceeded the {timeout_seconds}s time limit.",
+                    "error_code": "analysis_timeout",
+                },
+            )
+        except OpenRouterError as llm_err:
+            await _mark_pending("failed_provider", f"LLM provider error: {llm_err}")
+            raise
+        except Exception as run_err:
+            await _mark_pending("failed", f"Analysis failed: {run_err}")
             raise
 
         # Link to authenticated user and mark completed
@@ -341,10 +419,14 @@ async def analyze_repository(
         ) from e
     except OpenRouterError as e:
         http_status = getattr(e, "status_code", status.HTTP_502_BAD_GATEWAY) or status.HTTP_502_BAD_GATEWAY
-        raise HTTPException(
+        error_code = getattr(e, "error_code", "provider_unavailable")
+        return JSONResponse(
             status_code=http_status,
-            detail=f"LLM Provider Error: {str(e)}",
-        ) from e
+            content={
+                "detail": str(e),
+                "error_code": error_code,
+            },
+        )
     except Exception as e:
         logger.exception("Analysis failed with traceback")
         raise HTTPException(

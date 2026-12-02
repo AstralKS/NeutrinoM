@@ -68,6 +68,22 @@ class Settings(BaseSettings):
         default=None,
         description="Optional override for default OpenRouter model ID",
     )
+    openrouter_fallback_models: str | None = Field(
+        default=None,
+        description="Optional comma-separated OpenRouter fallback model IDs",
+    )
+    analysis_timeout_seconds: int = Field(
+        default=900,
+        ge=30,
+        description="Wall-clock budget per analysis in seconds (default 900 = 15 minutes)",
+    )
+
+    @property
+    def openrouter_fallback_model_list(self) -> list[str]:
+        """Return configured fallback model IDs as a clean list."""
+        if not self.openrouter_fallback_models:
+            return []
+        return [m.strip() for m in self.openrouter_fallback_models.split(",") if m.strip()]
 
     # Serper API Configuration (for web search)
     serper_api_key: str | None = Field(

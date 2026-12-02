@@ -45,8 +45,17 @@ export function DashboardPage() {
     } catch (err: any) {
       console.error(err);
       const status = err.response?.status;
+      const errorCode = err.response?.data?.error_code;
       const backendMessage = err.response?.data?.detail;
-      if (status === 429) {
+      if (
+        errorCode === "provider_unavailable" ||
+        errorCode === "analysis_timeout" ||
+        err.code === "ECONNABORTED"
+      ) {
+        setError(
+          "The AI provider is unavailable or out of credit. Try again later."
+        );
+      } else if (status === 429) {
         const isInFlight =
           typeof backendMessage === "string" &&
           backendMessage.toLowerCase().includes("already have an analysis in progress");

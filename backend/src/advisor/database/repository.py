@@ -1,6 +1,9 @@
 """Repository pattern for analysis CRUD operations."""
 
+import json
+import re
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from supabase import Client
@@ -8,6 +11,23 @@ from supabase import Client
 from advisor.database.models import AnalysisRecord
 
 TABLE_NAME = "analysis_records"
+_META_RE = re.compile(r"\n\n<!-- __META__:(.*) -->$")
+
+
+def _extract_row_status(row: dict[str, Any]) -> str:
+    """Extract logical status from row or packed __META__ block."""
+    if row.get("status"):
+        return str(row["status"])
+    exec_sum = row.get("executive_summary") or ""
+    match = _META_RE.search(exec_sum)
+    if match:
+        try:
+            meta = json.loads(match.group(1))
+            if meta.get("status"):
+                return str(meta["status"])
+        except json.JSONDecodeError:
+            pass
+    return "completed"
 
 
 class AnalysisRepository:
@@ -138,27 +158,29 @@ class AnalysisRepository:
         return [r for r in records if r.status == "completed"]
 
     async def count_recent_by_user(self, user_id: UUID, hours: int = 24) -> int:
-        """Count analyses created by a user within the last ``hours`` hours."""
+        """Count quota-eligible analyses created by a user within ``hours`` hours."""
         cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
         result = (
             self._table
-            .select("id", count="exact")
+            .select("id, executive_summary")
             .eq("user_id", str(user_id))
             .gte("created_at", cutoff)
             .execute()
         )
-        return result.count if result.count is not None else len(result.data or [])
+        rows = result.data or []
+        return sum(1 for row in rows if _extract_row_status(row) != "failed_provider")
 
     async def count_recent_global(self, hours: int = 24) -> int:
-        """Count total analyses created across all users within the last ``hours`` hours."""
+        """Count quota-eligible analyses across all users within ``hours`` hours."""
         cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
         result = (
             self._table
-            .select("id", count="exact")
+            .select("id, executive_summary")
             .gte("created_at", cutoff)
             .execute()
         )
-        return result.count if result.count is not None else len(result.data or [])
+        rows = result.data or []
+        return sum(1 for row in rows if _extract_row_status(row) != "failed_provider")
 
     async def delete(self, analysis_id: UUID) -> bool:
         """Delete an analysis record.
