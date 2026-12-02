@@ -14,6 +14,7 @@ ARCHITECTURE:
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
 from advisor.analysis.analyzers.architecture import ArchitectureAnalyzer
@@ -62,6 +63,7 @@ class AnalysisOrchestrator:
         self._strategic_fetcher = StrategicFetcher(self._github)
         self._deep_reviewer = DeepReviewOrchestrator()
         self._timeline = AnalysisTimeline()
+        self._raw_file_tree: list[dict[str, Any]] | None = None
 
     async def analyze(self, repo_url: str) -> AnalysisRecord:
         """Run full analysis on a repository.
@@ -92,19 +94,44 @@ class AnalysisOrchestrator:
 
         # Phase 2: Extract tech stack & run deterministic analyzers
         self._timeline.start_phase("tech_stack_extraction")
-        file_tree = [
-            {"path": f.path, "type": "blob", "size": f.size}
-            for f in structure.files
-        ]
+        if self._raw_file_tree is not None:
+            file_tree = [
+                item for item in self._raw_file_tree if item.get("type") == "blob"
+            ]
+        else:
+            seen_paths: set[str] = set()
+            file_tree = []
+            for f in (
+                structure.code_files
+                + structure.config_files
+                + structure.doc_files
+                + structure.priority_files
+            ):
+                if f.path not in seen_paths:
+                    seen_paths.add(f.path)
+                    file_tree.append({"path": f.path, "type": "blob", "size": f.size})
         tech_stack = self._extract_tech_stack(file_contents, file_tree)
-        arch_patterns = ArchitectureAnalyzer().analyze(file_tree, file_contents)
-        risks_and_gaps = RiskAnalyzer().analyze(file_tree, file_contents, tech_stack)
-        recommendations = RecommendationEngine().generate(
-            tech_stack, arch_patterns, risks_and_gaps
+        arch_patterns = self._run_analyzer(
+            "architecture",
+            lambda: ArchitectureAnalyzer().analyze(file_tree, file_contents),
         )
-        extracted_features = FeatureExtractor().extract(file_tree, file_contents)
-        detected_integrations = IntegrationInventory().detect(
-            file_tree, file_contents, tech_stack
+        risks_and_gaps = self._run_analyzer(
+            "risks",
+            lambda: RiskAnalyzer().analyze(file_tree, file_contents, tech_stack),
+        )
+        recommendations = self._run_analyzer(
+            "recommendations",
+            lambda: RecommendationEngine().generate(
+                tech_stack, arch_patterns, risks_and_gaps
+            ),
+        )
+        extracted_features = self._run_analyzer(
+            "features",
+            lambda: FeatureExtractor().extract(file_contents, tech_stack),
+        )
+        detected_integrations = self._run_analyzer(
+            "integrations",
+            lambda: IntegrationInventory().scan(file_contents, tech_stack),
         )
         self._timeline.complete_phase("tech_stack_extraction")
 
@@ -161,7 +188,7 @@ class AnalysisOrchestrator:
                         "description": f.description,
                         "endpoints": f.endpoints,
                         "integrations": f.integrations,
-                        "user_journey_stage": f.category,
+                        "user_journey_stage": f.user_journey_stage,
                     }
                     for f in extracted_features
                 ],
@@ -209,7 +236,11 @@ class AnalysisOrchestrator:
         file_tree = await self._github.get_file_tree(owner, repo, branch)
 
         # Parse structure for statistics
-        tree_items = [{"path": f["path"], "type": f["type"]} for f in file_tree]
+        tree_items = [
+            {"path": f["path"], "type": f["type"], "size": f.get("size", 0)}
+            for f in file_tree
+        ]
+        self._raw_file_tree = tree_items
         structure = RepositoryParser.parse_file_tree(tree_items)
 
         # Fetch MORE files for deep AI review (300 instead of 150)
@@ -223,6 +254,15 @@ class AnalysisOrchestrator:
 
         logger.info(f"Fetched {len(file_contents)} files for analysis")
         return structure, file_contents
+
+    def _run_analyzer(self, name: str, fn: Callable[[], list[Any]]) -> list[Any]:
+        """Run a deterministic analyzer safely so a failure never aborts the report."""
+        try:
+            return fn()
+        except Exception as e:
+            logger.warning(f"Analyzer {name} failed ({type(e).__name__}); continuing with empty section")
+            self._timeline.fail_phase(f"analyzer_{name}", type(e).__name__)
+            return []
 
     def _extract_tech_stack(
         self,

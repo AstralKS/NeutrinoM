@@ -389,3 +389,277 @@ def test_executive_pdf_and_demo_loader_with_executive_stats_none(tmp_path) -> No
     loaded = load_demo_samples(tmp_path)
     assert "no-stats-sample" in loaded
     assert loaded["no-stats-sample"].executive_stats is None
+
+
+@pytest.mark.asyncio
+async def test_analysis_orchestrator_analyze_builds_tree_from_repository_structure() -> None:
+    from advisor.analysis.core.deep_review import DeepReviewResult
+    from advisor.analysis.core.timeline import AnalysisTimeline
+    from advisor.github.parser import FileInfo, RepositoryStructure
+
+    orchestrator = AnalysisOrchestrator.__new__(AnalysisOrchestrator)
+    orchestrator._raw_file_tree = None
+    orchestrator._timeline = AnalysisTimeline()
+    orchestrator._enrich_with_trends = AsyncMock(return_value="")
+
+    structure = RepositoryStructure(
+        total_files=2,
+        code_files=[FileInfo(path="src/app.py", type="code", extension=".py", size=120)],
+        config_files=[FileInfo(path="requirements.txt", type="config", extension=".txt", size=30)],
+    )
+    file_contents = {
+        "src/app.py": (
+            "import stripe\n"
+            "from fastapi import FastAPI\n"
+            "app = FastAPI()\n\n"
+            "@app.get('/health')\n"
+            "def health():\n"
+            "    return {'ok': True}\n"
+        ),
+        "requirements.txt": "fastapi==0.115.0\nstripe==7.0.0\n",
+    }
+    orchestrator._fetch_repository = AsyncMock(return_value=(structure, file_contents))
+
+    orchestrator._deep_reviewer = MagicMock()
+    orchestrator._deep_reviewer.review = AsyncMock(
+        return_value=DeepReviewResult(
+            total_files=2,
+            total_tokens=500,
+            compression_stats=None,
+            frontend_analysis=None,
+            backend_analysis=None,
+            infra_analysis=None,
+            aggregated_technical="Tech summary",
+            aggregated_executive="Exec summary",
+            executive_stats=None,
+            model_used="openrouter/free",
+        )
+    )
+
+    record = await orchestrator.analyze("https://github.com/owner/repo")
+
+    assert record.repo_name == "owner/repo"
+    assert "FastAPI" in record.tech_stack.frameworks
+    assert record.token_usage == {"total": 500}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "analyzer_name,target_path,record_attr",
+    [
+        ("architecture", "advisor.analysis.analyzers.architecture.ArchitectureAnalyzer.analyze", "architecture_patterns"),
+        ("risks", "advisor.analysis.analyzers.risk_analyzer.RiskAnalyzer.analyze", "risks_and_gaps"),
+        ("recommendations", "advisor.analysis.analyzers.recommendations.RecommendationEngine.generate", "recommendations"),
+        ("features", "advisor.analysis.detectors.feature_extractor.FeatureExtractor.extract", "features"),
+        ("integrations", "advisor.analysis.detectors.integration_inventory.IntegrationInventory.scan", "integrations"),
+    ],
+)
+async def test_each_analyzer_failure_is_non_fatal(
+    monkeypatch: pytest.MonkeyPatch,
+    analyzer_name: str,
+    target_path: str,
+    record_attr: str,
+) -> None:
+    from advisor.analysis.core.deep_review import DeepReviewResult
+    from advisor.analysis.core.timeline import AnalysisTimeline
+    from advisor.github.parser import FileInfo, RepositoryStructure
+
+    def raise_boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(target_path, raise_boom)
+
+    orchestrator = AnalysisOrchestrator.__new__(AnalysisOrchestrator)
+    orchestrator._raw_file_tree = [
+        {"path": "src/controllers/user.py", "type": "blob", "size": 100},
+        {"path": "src/models/user.py", "type": "blob", "size": 100},
+        {"path": "src/views/user.py", "type": "blob", "size": 100},
+        {"path": "requirements.txt", "type": "blob", "size": 40},
+    ]
+    orchestrator._timeline = AnalysisTimeline()
+    orchestrator._enrich_with_trends = AsyncMock(return_value="")
+
+    structure = RepositoryStructure(
+        total_files=4,
+        code_files=[FileInfo(path="src/controllers/user.py", type="code", extension=".py", size=100)],
+        config_files=[FileInfo(path="requirements.txt", type="config", extension=".txt", size=40)],
+    )
+    file_contents = {
+        "src/controllers/user.py": (
+            "import stripe\n"
+            "from fastapi import FastAPI\n"
+            "app = FastAPI()\n\n"
+            "@app.get('/users')\n"
+            "def list_users():\n"
+            "    return []\n"
+        ),
+        "requirements.txt": "fastapi==0.115.0\nstripe==7.0.0\n",
+    }
+    orchestrator._fetch_repository = AsyncMock(return_value=(structure, file_contents))
+    orchestrator._deep_reviewer = MagicMock()
+    orchestrator._deep_reviewer.review = AsyncMock(
+        return_value=DeepReviewResult(
+            total_files=2,
+            total_tokens=400,
+            compression_stats=None,
+            frontend_analysis=None,
+            backend_analysis=None,
+            infra_analysis=None,
+            aggregated_technical="Tech report",
+            aggregated_executive="Exec report",
+            executive_stats=None,
+            model_used="openrouter/free",
+        )
+    )
+
+    record = await orchestrator.analyze("https://github.com/owner/repo")
+
+    assert record.technical_summary == "Tech report"
+    assert record.executive_summary == "Exec report"
+    assert getattr(record, record_attr) == []
+    assert record.timeline["phases"][f"analyzer_{analyzer_name}"]["status"] == "failed"
+    assert record.timeline["phases"][f"analyzer_{analyzer_name}"]["error"] == "RuntimeError"
+
+    # Other sections remain populated
+    other_attrs = {
+        "architecture_patterns",
+        "risks_and_gaps",
+        "recommendations",
+        "features",
+        "integrations",
+    } - {record_attr}
+    assert any(len(getattr(record, attr)) > 0 for attr in other_attrs)
+
+
+@pytest.mark.asyncio
+async def test_analyze_end_to_end_with_github_trees_fixture() -> None:
+    from advisor.analysis.core.timeline import AnalysisTimeline
+
+    github_trees_fixture = [
+        {"path": "src", "mode": "040000", "type": "tree", "sha": "t1", "url": "https://api.github.com/..."},
+        {"path": "src/controllers", "mode": "040000", "type": "tree", "sha": "t2", "url": "https://api.github.com/..."},
+        {"path": "src/controllers/app.py", "mode": "100644", "type": "blob", "size": 240, "sha": "b1", "url": "https://api.github.com/..."},
+        {"path": "src/models/item.py", "mode": "100644", "type": "blob", "size": 120, "sha": "b2", "url": "https://api.github.com/..."},
+        {"path": "src/views/item.py", "mode": "100644", "type": "blob", "size": 120, "sha": "b3", "url": "https://api.github.com/..."},
+        {"path": "requirements.txt", "mode": "100644", "type": "blob", "size": 45, "sha": "b4", "url": "https://api.github.com/..."},
+    ]
+    fetched_contents = {
+        "src/controllers/app.py": (
+            "import stripe\n"
+            "from fastapi import FastAPI\n"
+            "app = FastAPI()\n\n"
+            "@app.get('/items')\n"
+            "def list_items():\n"
+            "    return []\n"
+        ),
+        "src/models/item.py": "class Item:\n    pass\n",
+        "src/views/item.py": "def render_item():\n    return {}\n",
+        "requirements.txt": "fastapi==0.115.0\nstripe==7.0.0\n",
+    }
+
+    orchestrator = AnalysisOrchestrator.__new__(AnalysisOrchestrator)
+    orchestrator._raw_file_tree = None
+    orchestrator._timeline = AnalysisTimeline()
+    orchestrator._enrich_with_trends = AsyncMock(return_value="")
+
+    orchestrator._github = MagicMock()
+    orchestrator._github.get_repo_metadata = AsyncMock(return_value={"default_branch": "main"})
+    orchestrator._github.get_file_tree = AsyncMock(return_value=github_trees_fixture)
+
+    orchestrator._strategic_fetcher = MagicMock()
+    orchestrator._strategic_fetcher.fetch_strategic_files = AsyncMock(return_value=fetched_contents)
+
+    orchestrator._deep_reviewer = DeepReviewOrchestrator.__new__(DeepReviewOrchestrator)
+    orchestrator._deep_reviewer._llm = MagicMock()
+    orchestrator._deep_reviewer._llm.total_tokens_used = 0
+
+    async def fake_complete(**kwargs):
+        orchestrator._deep_reviewer._llm.total_tokens_used += 250
+        return {"content": "Mocked LLM analysis output", "model": "openrouter/free"}
+
+    orchestrator._deep_reviewer._llm.complete = fake_complete
+    from advisor.analysis.core.token_optimizer import TokenOptimizer
+    orchestrator._deep_reviewer._optimizer = TokenOptimizer(max_file_chars=15000, max_total_chars=700000)
+    orchestrator._deep_reviewer._report_agent = MagicMock()
+    orchestrator._deep_reviewer._report_agent.generate_reports = AsyncMock(
+        return_value=("End-to-end tech", "End-to-end exec", None, "openrouter/free")
+    )
+    orchestrator._deep_reviewer._trend_context = ""
+    orchestrator._deep_reviewer._tech_tags = []
+
+    record = await orchestrator.analyze("https://github.com/owner/repo")
+
+    assert record.repo_name == "owner/repo"
+    assert "FastAPI" in record.tech_stack.frameworks
+    assert len(record.features) >= 1
+    assert len(record.integrations) >= 1
+    assert record.token_usage == {"total": 500}
+    assert record.technical_summary == "End-to-end tech"
+
+
+def test_unexpected_exception_in_analyze_marks_failed_and_releases_slots(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from fastapi.testclient import TestClient
+
+    from advisor.api import endpoints
+    from advisor.database.models import AnalysisRecord, TechStackInfo
+
+    endpoints._in_flight_users.clear()
+    endpoints._in_flight_global = 0
+
+    user = SimpleNamespace(id=str(uuid4()), email="user@example.com")
+    saved_updates: list[AnalysisRecord] = []
+
+    class FakeRepo:
+        async def count_recent_by_user(self, user_id, hours=24):
+            return 0
+
+        async def count_recent_global(self, hours=24):
+            return 0
+
+        async def create(self, record):
+            record.id = uuid4()
+            return record
+
+        async def update(self, analysis_id, record):
+            saved_updates.append(record)
+            return record
+
+    monkeypatch.setattr(endpoints, "get_supabase_client", lambda: object())
+    monkeypatch.setattr(endpoints, "AnalysisRepository", lambda client: FakeRepo())
+
+    async def broken_analyze(self, repo_url):
+        raise AttributeError("'RepositoryStructure' object has no attribute 'files'")
+
+    monkeypatch.setattr(endpoints.AnalysisOrchestrator, "analyze", broken_analyze)
+    endpoints.app.dependency_overrides[endpoints.get_current_user] = lambda: user
+
+    try:
+        client = TestClient(endpoints.app)
+        resp = client.post("/analyze", json={"repo_url": "https://github.com/owner/repo"})
+        assert resp.status_code == 500
+        assert len(saved_updates) == 1
+        assert saved_updates[0].status == "failed"
+        assert endpoints._in_flight_global == 0
+        assert user.id not in endpoints._in_flight_users
+
+        # Subsequent request still succeeds once slot is released
+        async def working_analyze(self, repo_url):
+            return AnalysisRecord(
+                repo_url=repo_url,
+                repo_name="owner/repo",
+                model_used="openrouter/free",
+                tech_stack=TechStackInfo(languages=["Python"]),
+                technical_summary="OK",
+                executive_summary="OK",
+            )
+
+        monkeypatch.setattr(endpoints.AnalysisOrchestrator, "analyze", working_analyze)
+        ok_resp = client.post("/analyze", json={"repo_url": "https://github.com/owner/repo"})
+        assert ok_resp.status_code == 202
+    finally:
+        endpoints.app.dependency_overrides.clear()
+        endpoints._in_flight_users.clear()
+        endpoints._in_flight_global = 0
