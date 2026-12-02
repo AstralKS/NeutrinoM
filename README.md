@@ -1,6 +1,8 @@
 # Neutrino - AI Development Advisor
 
-> Transform codebases into actionable intelligence for engineers and business leaders.
+> AI Repository Intelligence Platform — full-stack GitHub analyzer with parallel LLM agents, RAG, and AWS EC2 CI/CD.
+
+**Live Demo:** [https://neutrino-m1.vercel.app/](https://neutrino-m1.vercel.app/) · [Guest `/demo`](https://neutrino-m1.vercel.app/demo)
 
 ## Demo
 
