@@ -389,3 +389,55 @@ def test_executive_pdf_and_demo_loader_with_executive_stats_none(tmp_path) -> No
     loaded = load_demo_samples(tmp_path)
     assert "no-stats-sample" in loaded
     assert loaded["no-stats-sample"].executive_stats is None
+
+
+@pytest.mark.asyncio
+async def test_analysis_orchestrator_analyze_builds_tree_from_repository_structure() -> None:
+    from advisor.analysis.core.deep_review import DeepReviewResult
+    from advisor.analysis.core.timeline import AnalysisTimeline
+    from advisor.github.parser import FileInfo, RepositoryStructure
+
+    orchestrator = AnalysisOrchestrator.__new__(AnalysisOrchestrator)
+    orchestrator._raw_file_tree = None
+    orchestrator._timeline = AnalysisTimeline()
+    orchestrator._enrich_with_trends = AsyncMock(return_value="")
+
+    structure = RepositoryStructure(
+        total_files=2,
+        code_files=[FileInfo(path="src/app.py", type="code", extension=".py", size=120)],
+        config_files=[FileInfo(path="requirements.txt", type="config", extension=".txt", size=30)],
+    )
+    file_contents = {
+        "src/app.py": (
+            "import stripe\n"
+            "from fastapi import FastAPI\n"
+            "app = FastAPI()\n\n"
+            "@app.get('/health')\n"
+            "def health():\n"
+            "    return {'ok': True}\n"
+        ),
+        "requirements.txt": "fastapi==0.115.0\nstripe==7.0.0\n",
+    }
+    orchestrator._fetch_repository = AsyncMock(return_value=(structure, file_contents))
+
+    orchestrator._deep_reviewer = MagicMock()
+    orchestrator._deep_reviewer.review = AsyncMock(
+        return_value=DeepReviewResult(
+            total_files=2,
+            total_tokens=500,
+            compression_stats=None,
+            frontend_analysis=None,
+            backend_analysis=None,
+            infra_analysis=None,
+            aggregated_technical="Tech summary",
+            aggregated_executive="Exec summary",
+            executive_stats=None,
+            model_used="openrouter/free",
+        )
+    )
+
+    record = await orchestrator.analyze("https://github.com/owner/repo")
+
+    assert record.repo_name == "owner/repo"
+    assert "FastAPI" in record.tech_stack.frameworks
+    assert record.token_usage == {"total": 500}
